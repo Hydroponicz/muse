@@ -1,22 +1,21 @@
 # Branch & release workflow
 
 ```
-feature/<name>  ──PR──▶  preview  ──PR (release)──▶  main
+preview  ──(director says "merge to main")──▶  main
 ```
 
 | Branch | Purpose | Rule |
 |---|---|---|
-| `main` | Stable, tested build. Anything here should be playable. | Only updated by PR from `preview`. CI must pass. No direct pushes. |
-| `preview` | Integration branch for features in progress. | Feature branches merge here via PR once CI passes. |
-| `feature/<name>` | One feature or fix each (e.g. `feature/third-person-controller`). | Branch from `preview`, PR back into `preview`. |
+| `main` | Stable, tested build. Anything here should be playable. | Only updated from `preview`, and only when the director asks. CI must pass. |
+| `preview` | All day-to-day development happens here directly. | Every change is committed and pushed to `preview`; CI must stay green. |
 
-## Day to day
+No feature branches. After a merge to `main`, work continues on `preview`.
 
-1. `git checkout preview && git pull`
-2. `git checkout -b feature/my-thing`
-3. Commit, push, open a PR into `preview`. CI runs automatically.
-4. When `preview` has a set of features that are tested and playable, open a
-   **release PR** `preview → main`, playtest it, merge, and tag (`v0.1.0`, …).
+## Releasing to main
+
+1. Director asks for a merge to `main`.
+2. Confirm CI is green on `preview`, merge `preview → main`, tag (`v0.1.0`, …).
+3. Switch back to `preview`.
 
 ## Definition of done (every feature)
 
