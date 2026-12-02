@@ -37,6 +37,7 @@ public partial class CharacterModel : Node3D
     public Skeleton3D? Skeleton { get; private set; }
     public AnimationTree? Tree { get; private set; }
     public HeadClearanceModifier? Duck { get; private set; }
+    public FootGroundingModifier? Grounding { get; private set; }
     public IReadOnlyCollection<string> LoadedClips => _loaded;
 
     /// <summary>Speeds where each standing locomotion clip sits in the blend (0 = idle).</summary>
@@ -57,6 +58,9 @@ public partial class CharacterModel : Node3D
         Skeleton = model.FindChild("Skeleton3D", true, false) as Skeleton3D;
         if (Skeleton != null)
         {
+            // Order matters: modifiers run in child order. Ground the feet first, then duck.
+            Grounding = new FootGroundingModifier { Name = "FootGrounding" };
+            Skeleton.AddChild(Grounding);
             Duck = new HeadClearanceModifier { Name = "HeadClearance" };
             Skeleton.AddChild(Duck);
         }
@@ -149,6 +153,17 @@ public partial class CharacterModel : Node3D
             }
             var animation = (Animation)source.GetAnimation(name).Duplicate();
             animation.LoopMode = clip.Loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
+            if (clip.Loop)
+            {
+                // The pipeline makes a loop's last key equal its first; end the clip exactly
+                // there so the pose isn't held for an extra frame at every wrap.
+                var lastKey = 0.0;
+                for (var t = 0; t < animation.GetTrackCount(); t++)
+                    if (animation.TrackGetKeyCount(t) > 0)
+                        lastKey = System.Math.Max(lastKey, animation.TrackGetKeyTime(t, animation.TrackGetKeyCount(t) - 1));
+                if (lastKey > 0.05)
+                    animation.Length = (float)lastKey;
+            }
             library.AddAnimation(clip.Name, animation);
             if (clip.Name == SoldierClips.Slide)
                 _slideLength = (float)animation.Length;

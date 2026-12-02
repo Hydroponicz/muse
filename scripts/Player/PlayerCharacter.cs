@@ -198,7 +198,8 @@ public partial class PlayerCharacter : CharacterBody3D
 
         if (_debugLabel.Visible = ShowDebug)
             _debugLabel.Text = $"{Movement.StateLabel}{(aiming ? " · Aiming" : "")}\n{Movement.Speed:0.0} m/s" +
-                               (_model.Duck is { BendDegrees: > 1f } duck ? $"\nDucking {duck.BendDegrees:0}°" : "");
+                               (_model.Duck is { BendDegrees: > 1f } duck ? $"\nDucking {duck.BendDegrees:0}°" : "") +
+                               (_model.Grounding is { } g ? $"\nFeet {g.Shift * 100:+0.0;-0.0;0} cm, gap {g.Gap * 100:0.0} cm" : "");
     }
 
     public override void _Process(double delta)
@@ -368,6 +369,8 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Toggle("Animation", "Dynamic duck", () => _model.Duck?.Active ?? false, v => { if (_model.Duck != null) _model.Duck.Active = v; }, "Bend forward to keep the head under low ceilings"));
         Add(DebugCommand.Slider("Animation", "Duck max bend", () => _model.Duck?.MaxBendDegrees ?? 0f, v => { if (_model.Duck != null) _model.Duck.MaxBendDegrees = v; }, 0f, 90f, 1f));
         Add(DebugCommand.Slider("Animation", "Duck speed", () => _model.Duck?.Sharpness ?? 0f, v => { if (_model.Duck != null) _model.Duck.Sharpness = v; }, 2f, 30f, 1f));
+        Add(DebugCommand.Toggle("Animation", "Foot grounding", () => _model.Grounding?.Active ?? false, v => { if (_model.Grounding != null) _model.Grounding.Active = v; }, "Shift the body so the lowest foot touches the ground"));
+        Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));

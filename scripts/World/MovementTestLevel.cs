@@ -35,6 +35,12 @@ public partial class MovementTestLevel : Node3D
             RotationDegrees = new Vector3(-50, -35, 0),
             ShadowEnabled = true,
             LightEnergy = 0.9f,
+            // Tight shadows so feet visibly touch the ground: low bias (no gap between a
+            // foot and its shadow) and a shorter range for sharper, higher-resolution shadows.
+            ShadowBias = 0.04f,
+            ShadowNormalBias = 1.0f,
+            DirectionalShadowMaxDistance = 40f,
+            ShadowBlur = 0.5f,
         });
 
         Box(new Vector3(0, -0.5f, 0), new Vector3(120, 1, 120), Ground, grid: true);
@@ -134,6 +140,14 @@ public partial class MovementTestLevel : Node3D
     private int _reversals;
     private int _clipFrames;
     private float _maxHead;
+    private float _gapMin, _gapMax;
+
+    private void Sample()
+    {
+        if (_player.Model.Grounding is not { Active: true } g) return;
+        _gapMin = Mathf.Min(_gapMin, g.Gap);
+        _gapMax = Mathf.Max(_gapMax, g.Gap);
+    }
 
     /// <summary>Top of the head as drawn (after the procedural duck, when it's on).</summary>
     private float HeadTop()
@@ -198,11 +212,36 @@ public partial class MovementTestLevel : Node3D
         var pos = _player.GlobalPosition;
         switch (_step)
         {
-            // Run → sprint → slide → crouch
+            // Feet on the ground: idle, then sprinting.
             case 0:
-                Input.ActionPress(GameActions.MoveForward);
-                Next();
+                _gapMin = float.MaxValue; _gapMax = float.MinValue;
+                _step = 40; _t = 0;
                 break;
+            case 40:
+                if (_t > 1.0f) Sample();
+                if (_t < 2.2f) break;
+                Check(_gapMax < 0.015f && _gapMin > -0.015f, $"idle: feet on the ground (gap {_gapMin * 100:0.0}..{_gapMax * 100:0.0} cm)");
+                Teleport(new Vector3(30, 0.05f, 40));
+                Input.ActionPress(GameActions.MoveForward);
+                Input.ActionPress(GameActions.Sprint);
+                _gapMin = float.MaxValue; _gapMax = float.MinValue;
+                _step = 41; _t = 0;
+                break;
+            case 41:
+                if (_t > 1.5f) Sample();
+                if (_t < 3.0f) break;
+                // Running has airborne moments, so only the lowest point must touch.
+                Check(Mathf.Abs(_gapMin) < 0.02f, $"sprint: feet reach the ground (lowest gap {_gapMin * 100:0.0} cm)");
+                ReleaseAll();
+                Teleport(new Vector3(0, 0.05f, 4));
+                _step = 42; _t = 0;
+                break;
+            case 42 when _t > 0.5f:
+                _step = 1; _t = 0;
+                Input.ActionPress(GameActions.MoveForward);
+                break;
+
+            // Run → sprint → slide → crouch
             case 1 when _t > 1.0f:
                 Check(m.Speed > m.Settings.RunSpeed * 0.9f, $"run speed {m.Speed:0.00}");
                 Check(m.StateLabel == "Walking", $"label while moving = {m.StateLabel}");

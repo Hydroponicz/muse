@@ -27,6 +27,8 @@ p.add_argument("--output", required=True)
 p.add_argument("--name", required=True)
 p.add_argument("--mode", choices=["loop", "oneshot", "keep"], default="loop")
 p.add_argument("--root-bone", default="Hips")
+p.add_argument("--loop-fix", type=float, default=0.25,
+               help="loop mode: blend the last fraction of the clip into its first frame so it loops seamlessly (0 = off)")
 args = p.parse_args(argv)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -69,6 +71,28 @@ for fc in action.fcurves:
     fc.update()
 distance = (removed ** 0.5) * scale
 
+# Seamless loops: ease every channel's end back to its start value over the
+# last part of the clip, so the last frame flows into the first.
+loop_mismatch = 0.0
+if args.mode == "loop" and args.loop_fix > 0:
+    for fc in action.fcurves:
+        keys = fc.keyframe_points
+        if len(keys) < 3:
+            continue
+        t0, t1 = keys[0].co[0], keys[-1].co[0]
+        gap = keys[0].co[1] - keys[-1].co[1]
+        loop_mismatch = max(loop_mismatch, abs(gap))
+        blend_start = t1 - (t1 - t0) * args.loop_fix
+        for k in keys:
+            if k.co[0] <= blend_start:
+                continue
+            x = (k.co[0] - blend_start) / (t1 - blend_start)
+            w = x * x * (3 - 2 * x)  # smoothstep
+            k.co[1] += gap * w
+            k.handle_left[1] += gap * w
+            k.handle_right[1] += gap * w
+        fc.update()
+
 # Replace meshes with one tiny triangle skinned to the root bone.
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
     bpy.data.objects.remove(o, do_unlink=True)
@@ -88,6 +112,6 @@ bpy.ops.export_scene.gltf(filepath=args.output, export_format="GLB", export_skin
                           export_animations=True, export_materials="NONE", export_yup=True)
 print("ANIMATION_REPORT " + json.dumps({
     "name": args.name, "mode": args.mode, "seconds": round(seconds, 3), "frames": round(end - start, 1),
-    "fps": fps, "root_travel_m": round(distance, 3),
+    "fps": fps, "root_travel_m": round(distance, 3), "loop_mismatch_fixed": round(loop_mismatch, 4),
     "root_speed_mps": round(distance / seconds, 3) if seconds > 0 else 0,
 }))
