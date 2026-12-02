@@ -66,8 +66,8 @@ public partial class MovementTestLevel : Node3D
         }
         Box(new Vector3(-6, 0.8f, 7.8f), new Vector3(3, 1.6f, 2), Block);
 
-        // High-ceiling hall (4 m) with a 2.2 m doorway and a 1.75 m beam inside:
-        // tests the camera indoors, and the duck when standing (beam) vs not (hall).
+        // High-ceiling hall (4 m) with a 2.2 m doorway and a 1.82 m beam inside (just above the
+        // 1.8 m collision capsule, so you can walk under it upright; the head ducks if it bobs up).
         const float hx = -34f, hz = 0f, half = 6f, wallH = 4f, t = 0.4f;
         Box(new Vector3(hx, wallH / 2, hz - half), new Vector3(half * 2, wallH, t), Block);          // north wall
         Box(new Vector3(hx, wallH / 2, hz + half), new Vector3(half * 2, wallH, t), Block);          // south wall
@@ -77,7 +77,7 @@ public partial class MovementTestLevel : Node3D
         Box(new Vector3(hx + half, wallH / 2, hz + 3.6f), new Vector3(t, wallH, 4.8f), Block);
         Box(new Vector3(hx + half, 2.2f + (wallH - 2.2f) / 2, hz), new Vector3(t, wallH - 2.2f, 2.4f), Block);
         Box(new Vector3(hx, wallH + 0.15f, hz), new Vector3(half * 2 + t, 0.3f, half * 2 + t), Block); // roof
-        Box(new Vector3(hx - 2f, 1.75f + 0.1f, hz), new Vector3(0.3f, 0.2f, half * 2 - 0.5f), Accent); // low beam
+        Box(new Vector3(hx - 2f, 1.82f + 0.1f, hz), new Vector3(0.3f, 0.2f, half * 2 - 0.5f), Accent); // low beam
 
         // Long sprint lane markers.
         for (var z = -40; z <= 40; z += 10)
@@ -157,6 +157,7 @@ public partial class MovementTestLevel : Node3D
     private float _maxHead;
     private float _gapMin, _gapMax;
     private float _footWorst;
+    private int _contactFrames, _sprintFrames;
     private int _footSamples;
 
     private void Sample()
@@ -238,7 +239,8 @@ public partial class MovementTestLevel : Node3D
                 if (_t > 1.0f) Sample();
                 if (_t < 2.2f) break;
                 Check(_gapMax < 0.015f && _gapMin > -0.015f, $"idle: feet on the ground (gap {_gapMin * 100:0.0}..{_gapMax * 100:0.0} cm)");
-                Teleport(new Vector3(30, 0.05f, 40));
+                Teleport(new Vector3(25, 0.05f, 40)); // open ground, clear of the lane markers
+                _contactFrames = _sprintFrames = 0;
                 Input.ActionPress(GameActions.MoveForward);
                 Input.ActionPress(GameActions.Sprint);
                 _gapMin = float.MaxValue; _gapMax = float.MinValue;
@@ -246,9 +248,17 @@ public partial class MovementTestLevel : Node3D
                 break;
             case 41:
                 if (_t > 1.5f) Sample();
+                if (_t > 1.5f && _player.Model.Grounding is { } gg)
+                {
+                    _contactFrames += Mathf.Min(Mathf.Abs(gg.FootGap[0]), Mathf.Abs(gg.FootGap[1])) < 0.015f ? 1 : 0;
+                    _sprintFrames++;
+                }
                 if (_t < 3.0f) break;
                 // Running has airborne moments, so only the lowest point must touch.
                 Check(Mathf.Abs(_gapMin) < 0.02f, $"sprint: feet reach the ground (lowest gap {_gapMin * 100:0.0} cm)");
+                var contact = _sprintFrames > 0 ? (float)_contactFrames / _sprintFrames : 0f;
+                // The meshy sprint clip barely touches down (7% without foot locking).
+                Check(contact > 0.15f, $"sprint: a foot is on the ground for {contact * 100:0}% of the stride");
                 ReleaseAll();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 42; _t = 0;

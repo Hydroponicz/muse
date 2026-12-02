@@ -32,14 +32,19 @@ public partial class FootGroundingModifier : SkeletonModifier3D
     public uint GroundMask { get; set; } = 1;
     /// <summary>Per-foot leg IK on uneven ground (stairs).</summary>
     public bool LegIK { get; set; } = true;
-    /// <summary>A foot counts as planted when its sole is within this height of the floor in the animation (m).</summary>
-    public float PlantedHeight { get; set; } = 0.06f;
+    /// <summary>A foot counts as planted when its sole is within this height of the ground after
+    /// the body correction (m). Feet this close get pulled down and held (foot locking), so
+    /// clips with brief or missing contact still show a proper footfall each step.</summary>
+    public float PlantedHeight { get; set; } = 0.1f;
+    /// <summary>How fast a planted foot is pulled onto the ground (higher = snappier contact).</summary>
+    public float PlantSharpness { get; set; } = 45f;
 
     /// <summary>Current vertical correction applied to the body (m, + = raised).</summary>
     public float Shift { get; private set; }
     /// <summary>Gap between the lowest sole and the ground after correction (m), for tests.</summary>
     public float Gap { get; private set; }
-    /// <summary>Per foot: gap between sole and the ground under it after IK (m), and how planted it is (0..1).</summary>
+    /// <summary>Per foot: gap between sole and the ground under it after IK (m; +inf if no ground found),
+    /// and how planted it is (0..1).</summary>
     public float[] FootGap { get; } = new float[2];
     public float[] FootPlanted { get; } = new float[2];
 
@@ -51,7 +56,7 @@ public partial class FootGroundingModifier : SkeletonModifier3D
     private readonly float[] _history = new float[64];
     private readonly float[] _historyTime = new float[64];
     private int _historyCount, _historyHead;
-    private float _time, _terrainShift;
+    private float _time, _terrainShift, _animShift;
 
     public override void _ProcessModificationWithDelta(double delta)
     {
@@ -77,9 +82,6 @@ public partial class FootGroundingModifier : SkeletonModifier3D
             hasGround[f] = GroundUnder(skeleton, probe, sole[f], out ground[f]);
             if (hasGround[f])
                 lowestGap = Mathf.Min(lowestGap, sole[f] - ground[f]);
-            // Planted = foot near the floor in the animation itself (independent of terrain).
-            var animHeight = sole[f] - floorY;
-            FootPlanted[f] = 1f - Mathf.SmoothStep(PlantedHeight * 0.5f, PlantedHeight * 2f, animHeight);
         }
 
         // 1) Animation float/sink correction, measured against the character's own floor.
@@ -96,6 +98,15 @@ public partial class FootGroundingModifier : SkeletonModifier3D
             animFix = -WindowMin();
         }
 
+        // Planted = the foot is near the character's own floor in the (float/sink-corrected)
+        // animation. Judged against the character's floor, not the terrain, so it works on
+        // stairs before the body has been lowered onto the lower step.
+        for (var f = 0; f < 2; f++)
+        {
+            var animHeight = sole[f] + _animShift - floorY;
+            FootPlanted[f] = 1f - Mathf.SmoothStep(PlantedHeight * 0.5f, PlantedHeight, animHeight);
+        }
+
         // 2) Terrain: drop the body to the lowest planted foot's ground (never raise:
         //    the capsule already climbs steps). The other foot is lifted by IK.
         var terrain = 0f;
@@ -105,7 +116,8 @@ public partial class FootGroundingModifier : SkeletonModifier3D
                     terrain = Mathf.Min(terrain, ground[f] - floorY);
         _terrainShift = Mathf.Lerp(_terrainShift, terrain, 1f - Mathf.Exp(-Sharpness * dt));
 
-        var target = Mathf.Clamp(animFix, -0.12f, 0.12f) + _terrainShift;
+        _animShift = Mathf.Lerp(_animShift, Mathf.Clamp(animFix, -0.12f, 0.12f), 1f - Mathf.Exp(-Sharpness * dt));
+        var target = _animShift + _terrainShift;
         Shift = Mathf.Lerp(Shift, Mathf.Clamp(target, -MaxShift, MaxShift), 1f - Mathf.Exp(-Sharpness * dt));
         Gap = lowestGap == float.MaxValue ? 0f : lowestGap + Shift;
 
@@ -120,11 +132,13 @@ public partial class FootGroundingModifier : SkeletonModifier3D
         {
             var wanted = 0f;
             if (LegIK && hasGround[f])
-                wanted = FootPlanted[f] * Mathf.Clamp(ground[f] - (sole[f] + Shift), -0.1f, MaxShift);
-            _lift[f] = Mathf.Lerp(_lift[f], wanted, 1f - Mathf.Exp(-Sharpness * 1.5f * dt));
+                wanted = FootPlanted[f] * Mathf.Clamp(ground[f] - (sole[f] + Shift), -PlantedHeight, MaxShift);
+            // Pull down onto the ground quickly; release gently as the foot lifts off.
+            var rate = Mathf.Abs(wanted) > Mathf.Abs(_lift[f]) ? PlantSharpness : Sharpness * 1.5f;
+            _lift[f] = Mathf.Lerp(_lift[f], wanted, 1f - Mathf.Exp(-rate * dt));
             if (Mathf.Abs(_lift[f]) > 0.002f)
                 SolveLeg(skeleton, f, _lift[f]);
-            FootGap[f] = hasGround[f] ? sole[f] + Shift + _lift[f] - ground[f] : 0f;
+            FootGap[f] = hasGround[f] ? sole[f] + Shift + _lift[f] - ground[f] : float.PositiveInfinity;
         }
     }
 
