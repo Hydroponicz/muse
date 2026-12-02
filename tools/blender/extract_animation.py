@@ -35,6 +35,9 @@ p.add_argument("--bone-offset", action="append", default=[],
                     "bone's tip toward the character's LEFT. z = twist. "
                     "e.g. --bone-offset neck:x:16 (lift a craning head), --bone-offset RightArm:x:-40 (bring a "
                     "raised right arm down/back). Repeatable.")
+p.add_argument("--auto-trim", action="store_true",
+               help="loop mode: cut the clip at the frame whose pose best matches the first frame "
+                    "(for clips that run past a whole number of strides)")
 p.add_argument("--loop-fix", type=float, default=0.25,
                help="loop mode: blend the last fraction of the clip into its first frame so it loops seamlessly (0 = off)")
 args = p.parse_args(argv)
@@ -59,6 +62,41 @@ scale = arm.scale.x  # armature-space units -> metres
 fps = bpy.context.scene.render.fps
 start, end = action.frame_range
 seconds = (end - start) / fps
+
+# Auto-trim: find the frame (after at least 35% of the clip) whose pose best matches the
+# first frame across all bone rotations, and end the clip there.
+trimmed_to = None
+if args.auto_trim and args.mode == "loop":
+    import math as _m
+    from mathutils import Quaternion as _Q
+    groups = {}
+    for fc in action.fcurves:
+        if fc.data_path.endswith("rotation_quaternion"):
+            groups.setdefault(fc.data_path, [None] * 4)[fc.array_index] = fc
+    groups = [g for g in groups.values() if all(g)]
+    def pose(f):
+        return [_Q([c.evaluate(f) for c in g]) for g in groups]
+    first = pose(start)
+    best, best_f = None, end
+    # Whole frames only: the exporter samples on whole frames, so a cut between frames
+    # would leave a seam.
+    f = float(_m.ceil(start + (end - start) * 0.35))
+    while f <= end + 1e-6:
+        d = sum(a.rotation_difference(b).angle for a, b in zip(first, pose(f)))
+        if best is None or d < best:
+            best, best_f = d, f
+        f += 1.0
+    if best_f < end - 0.5:
+        for fc in action.fcurves:
+            value = fc.evaluate(best_f)
+            for k in [k for k in fc.keyframe_points if k.co[0] > best_f + 1e-3][::-1]:
+                fc.keyframe_points.remove(k)
+            fc.keyframe_points.insert(best_f, value, options={"FAST"})
+            fc.update()
+        trimmed_to = round(best_f, 2)
+        end = best_f
+        action.frame_range = (start, end)
+        seconds = (end - start) / fps
 
 # Hips rest orientation: find which location channels are horizontal in model space.
 hips = arm.data.bones[args.root_bone]
@@ -156,6 +194,6 @@ bpy.ops.export_scene.gltf(filepath=args.output, export_format="GLB", export_skin
                           export_animations=True, export_materials="NONE", export_yup=True)
 print("ANIMATION_REPORT " + json.dumps({
     "name": args.name, "mode": args.mode, "seconds": round(seconds, 3), "frames": round(end - start, 1),
-    "fps": fps, "renamed_bones": renamed, "root_travel_m": round(distance, 3), "loop_mismatch_fixed": round(loop_mismatch, 4),
+    "fps": fps, "renamed_bones": renamed, "trimmed_to_frame": trimmed_to, "root_travel_m": round(distance, 3), "loop_mismatch_fixed": round(loop_mismatch, 4),
     "root_speed_mps": round(distance / seconds, 3) if seconds > 0 else 0,
 }))

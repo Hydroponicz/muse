@@ -57,6 +57,13 @@ It prints the travel speed it removed (`root_speed_mps`); put that in
 `scripts/Characters/AnimationClips.cs` as the clip's `NativeSpeed` so playback
 speed matches movement speed (no foot sliding). Register new clips there too.
 
+Other options: `--auto-trim` (loop clips that run past a whole stride: cut at the
+frame that best matches the first), `--bone-offset BONE:AXIS:DEG` (posture fixes,
+e.g. a craning neck or an arm clipping the body). Mixamo-style bone names
+(`mixamorig:*`) are renamed to the soldier's automatically. Preview any clip on the
+model with `tools/blender/render_animation.py`. Settings per clip are recorded in
+`assets/animations/<character>/RECIPE.md`.
+
 Rules for generating animations: same rigged character, **in place** (no root
 motion) if offered, seamless loops, empty hands, GLB.
 

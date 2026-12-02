@@ -24,7 +24,7 @@ public static class SoldierClips
     public static IReadOnlyList<ClipInfo> All { get; } = new ClipInfo[]
     {
         new(Idle, Dir + "idle.glb", Loop: true),
-        new(Walk, Dir + "walk.glb", Loop: true, NativeSpeed: 0.97f),
+        new(Walk, Dir + "walk.glb", Loop: true, NativeSpeed: 1.0f),
         new(Run, Dir + "run.glb", Loop: true, NativeSpeed: 3.8f),
         new(Sprint, Dir + "sprint.glb", Loop: true, NativeSpeed: 6.2f),
         new(CrouchIdle, Dir + "crouch_idle.glb", Loop: true),
