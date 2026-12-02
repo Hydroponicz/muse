@@ -24,6 +24,10 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
   otherwise downed + bleed-out), hit zones, explosions.
 - 1.6 Weapons v1: hitscan rifle + pistol, recoil, reload, ammo, data-driven stats,
   rumble feedback. Max Payne 3–style weight as the target.
+  - Shots trace from the **muzzle** to the crosshair's target point (no shooting
+    around corners / through walls the gun can't clear); crosshair marks a blocked shot.
+  - **Weapon obstruction**: barrel near a wall -> raise/retract the gun (high ready),
+    firing disabled until clear.
 - 1.7 Ragdolls & hit reactions v1 (GTA IV–style target).
 - 1.8 Snap-to-cover v1 (GTA-style): enter/exit, peek, blind fire, move between cover.
 - 1.9 Grey-box street map (2–3 blocks, ~3-minute route).

@@ -42,6 +42,8 @@ public partial class PlayerCharacter : CharacterBody3D
     private ShapeCast3D _headroom = null!;
     private Label3D _debugLabel = null!;
     private MeshInstance3D _laser = null!;
+    private StandardMaterial3D _laserMaterial = null!;
+    private readonly PhysicsRayQueryParameters3D _laserRay = new();
     private MeshInstance3D _laserDot = null!;
     private float _visualStepOffset;
     private float _timeSinceFloor;
@@ -125,7 +127,7 @@ public partial class PlayerCharacter : CharacterBody3D
         AddChild(CameraRig);
 
         // Debug aim laser (purple line from the chest to whatever is under the crosshair).
-        var laserMaterial = new StandardMaterial3D
+        var laserMaterial = _laserMaterial = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.75f, 0.2f, 1f),
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -306,7 +308,17 @@ public partial class PlayerCharacter : CharacterBody3D
         if (!ShowAimLaser)
             return;
         var from = GlobalPosition + Vector3.Up * (_capsule.Height * 0.78f);
-        var to = CameraRig.AimPoint(200f, 1);
+        var aimed = CameraRig.AimPoint(200f, 1);
+        // The shot travels from the body, not the camera: stop at the first thing
+        // actually in the way (the camera can see around corners the body can't).
+        // Placeholder origin until weapons exist; then it becomes the gun barrel.
+        _laserRay.From = from;
+        _laserRay.To = aimed;
+        _laserRay.CollisionMask = 1;
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(_laserRay);
+        var blocked = hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(aimed) > 0.05f;
+        var to = blocked ? (Vector3)hit["position"] : aimed;
+        _laserMaterial.AlbedoColor = blocked ? new Color(1f, 0.15f, 0.15f) : new Color(0.75f, 0.2f, 1f);
         // Unit box stretched from the chest to the hit point.
         var length = from.DistanceTo(to);
         if (length > 0.01f)
@@ -373,7 +385,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Toggle("Animation", "Leg IK on stairs", () => _model.Grounding?.LegIK ?? false, v => { if (_model.Grounding != null) _model.Grounding.LegIK = v; }, "Bend each leg so planted feet stand on their own step"));
         Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
-        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
+        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the chest to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
         Add(DebugCommand.Action("Player", "Teleport to spawn", () => { GlobalPosition = _spawn; Velocity = Vector3.Zero; }));
         Add(DebugCommand.Slider("Movement", "Run speed", () => s.RunSpeed, v => s.RunSpeed = v, 1f, 8f, 0.1f));

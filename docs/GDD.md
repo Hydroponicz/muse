@@ -45,6 +45,14 @@ conflict, pick the more fun one, then the more consistent and polished one.
 - **Physics-driven ragdolls and hit reactions inspired by GTA IV**: bodies
   react to where and how hard they are hit, stumble and fall believably.
   **Approved**
+- **Shots come from the gun barrel, not the camera.** The crosshair chooses the
+  target point, but bullets travel from the weapon's muzzle to it, so the
+  over-the-shoulder camera can never let a player shoot around corners or
+  through walls the gun can't clear. The crosshair shows where a blocked shot
+  would actually land. **Approved**
+- **Weapon obstruction.** When the barrel would poke into a wall, the character
+  pulls the weapon in and up (high ready) and can't fire until there's room.
+  **Approved**
 - **Snap-to-cover like GTA.** Movement and shooting outside of cover must
   stay fluid. **Approved**
 - **Universal death rules.** The same rules apply to every character in
