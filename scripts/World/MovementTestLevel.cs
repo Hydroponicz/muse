@@ -69,6 +69,37 @@ public partial class MovementTestLevel : Node3D
 
         BuildHud();
         _selfTest = OS.GetCmdlineUserArgs().Contains("--self-test");
+
+        // Level debug commands: jump straight to each test area.
+        var reg = Muse.Debug.DebugCommands.Registry;
+        foreach (var (label, at) in new[]
+                 {
+                     ("Teleport: tunnel entrance", new Vector3(14, 0.05f, 6.5f)),
+                     ("Teleport: inside tunnel", new Vector3(14, 0.05f, 0f)),
+                     ("Teleport: stairs", new Vector3(-6, 0.05f, 2.4f)),
+                     ("Teleport: long wall", new Vector3(-12, 0.05f, -17.2f)),
+                     ("Teleport: cover blocks", new Vector3(0, 0.05f, -6f)),
+                 })
+        {
+            _levelCommands.Add(reg.Register(Muse.Core.Debug.DebugCommand.Action("Level", label, () =>
+            {
+                Teleport(at);
+                // Inside the tunnel there's no room to stand: arrive crouched.
+                if (at.Z > -5f && at.Z < 5f && at.X > 12f && at.X < 16f && _player.Movement.Stance == Muse.Core.Movement.Stance.Standing)
+                {
+                    Input.ActionPress(GameActions.Crouch);
+                    GetTree().CreateTimer(0.1).Timeout += () => Input.ActionRelease(GameActions.Crouch);
+                }
+            })));
+        }
+    }
+
+    private readonly System.Collections.Generic.List<System.IDisposable> _levelCommands = new();
+
+    public override void _ExitTree()
+    {
+        foreach (var c in _levelCommands)
+            c.Dispose();
     }
 
     // ---- Automated movement checks (CI): "-- --self-test" ----
@@ -102,6 +133,18 @@ public partial class MovementTestLevel : Node3D
     private float _lastBack, _lastBackDelta;
     private int _reversals;
     private int _clipFrames;
+    private float _maxHead;
+
+    /// <summary>Top of the head as drawn (after the procedural duck, when it's on).</summary>
+    private float HeadTop()
+    {
+        if (_player.Model.Duck is { Active: true } duck)
+            return duck.HeadTopY;
+        var sk = _player.Model.Skeleton;
+        if (sk == null) return 0;
+        var bone = sk.FindBone("head_end");
+        return bone < 0 ? 0 : (sk.GlobalTransform * sk.GetBoneGlobalPose(bone).Origin).Y;
+    }
     private readonly PhysicsShapeQueryParameters3D _clearanceQuery = new() { Shape = new SphereShape3D { Radius = 0.1f }, CollisionMask = 1 };
     private Vector3 _lastCam;
     private Vector3 _lastPos;
@@ -236,8 +279,14 @@ public partial class MovementTestLevel : Node3D
                 Input.ActionPress(GameActions.MoveForward);
                 Next();
                 break;
-            case 9 when pos.Z < 0.5f || _t > 8f:
+            case 9 when pos.Z > 4.5f:
+                break;
+            case 9 when pos.Z > 0.5f && _t <= 8f:
+                _maxHead = Mathf.Max(_maxHead, HeadTop());
+                break;
+            case 9:
                 Check(pos.Z < 0.5f, $"crouch-walked into tunnel z={pos.Z:0.0}");
+                Check(_maxHead <= 1.3f, $"head stays under the 1.3 m tunnel roof (highest {_maxHead:0.00} m)");
                 Input.ActionPress(GameActions.Crouch); // try to stand up inside
                 Next();
                 break;

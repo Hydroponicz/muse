@@ -36,6 +36,7 @@ public partial class CharacterModel : Node3D
 
     public Skeleton3D? Skeleton { get; private set; }
     public AnimationTree? Tree { get; private set; }
+    public HeadClearanceModifier? Duck { get; private set; }
     public IReadOnlyCollection<string> LoadedClips => _loaded;
 
     /// <summary>Speeds where each standing locomotion clip sits in the blend (0 = idle).</summary>
@@ -54,6 +55,11 @@ public partial class CharacterModel : Node3D
         AddChild(model);
 
         Skeleton = model.FindChild("Skeleton3D", true, false) as Skeleton3D;
+        if (Skeleton != null)
+        {
+            Duck = new HeadClearanceModifier { Name = "HeadClearance" };
+            Skeleton.AddChild(Duck);
+        }
         var player = model.FindChild("AnimationPlayer", true, false) as AnimationPlayer;
         if (player == null)
         {

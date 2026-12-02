@@ -38,6 +38,7 @@ public partial class PlayerCharacter : CharacterBody3D
     private MeshInstance3D _skeletonLines = null!;
     private ImmediateMesh _skeletonMesh = null!;
     public bool ShowSkeleton { get; set; }
+    public CharacterModel Model => _model;
     private ShapeCast3D _headroom = null!;
     private Label3D _debugLabel = null!;
     private MeshInstance3D _laser = null!;
@@ -196,7 +197,8 @@ public partial class PlayerCharacter : CharacterBody3D
         CameraRig.Crouched = Movement.Stance != Stance.Standing;
 
         if (_debugLabel.Visible = ShowDebug)
-            _debugLabel.Text = $"{Movement.StateLabel}{(aiming ? " · Aiming" : "")}\n{Movement.Speed:0.0} m/s";
+            _debugLabel.Text = $"{Movement.StateLabel}{(aiming ? " · Aiming" : "")}\n{Movement.Speed:0.0} m/s" +
+                               (_model.Duck is { BendDegrees: > 1f } duck ? $"\nDucking {duck.BendDegrees:0}°" : "");
     }
 
     public override void _Process(double delta)
@@ -363,6 +365,9 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Toggle("Player", "Show soldier model", () => _model.Visible, v => _model.Visible = v));
         Add(DebugCommand.Toggle("Player", "Show skeleton", () => ShowSkeleton, v => ShowSkeleton = v, "Draw the animated bones on top"));
         Add(DebugCommand.Slider("Animation", "Cross-fade time", () => _model.CrossFade, v => _model.CrossFade = v, 0f, 0.6f, 0.02f, "Blend time between standing, crouching and sliding (applies on next scene load)"));
+        Add(DebugCommand.Toggle("Animation", "Dynamic duck", () => _model.Duck?.Active ?? false, v => { if (_model.Duck != null) _model.Duck.Active = v; }, "Bend forward to keep the head under low ceilings"));
+        Add(DebugCommand.Slider("Animation", "Duck max bend", () => _model.Duck?.MaxBendDegrees ?? 0f, v => { if (_model.Duck != null) _model.Duck.MaxBendDegrees = v; }, 0f, 90f, 1f));
+        Add(DebugCommand.Slider("Animation", "Duck speed", () => _model.Duck?.Sharpness ?? 0f, v => { if (_model.Duck != null) _model.Duck.Sharpness = v; }, 2f, 30f, 1f));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
