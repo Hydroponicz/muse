@@ -26,6 +26,8 @@ No feature branches. After a merge to `main`, work continues on `preview`.
   in `_Ready` and dispose the handle in `_ExitTree`. They appear in the debug menu and console automatically.
 - Works with keyboard & mouse and with a gamepad, with correct button prompts.
 - Design doc updated if the feature changed the design.
+- For every major addition that needs playtesting: a checklist in `docs/playtests/`
+  for the director to verify in Godot **before moving to the next step**.
 
 ## CI (`.github/workflows/ci.yml`)
 
