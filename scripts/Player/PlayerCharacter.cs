@@ -370,6 +370,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Animation", "Duck max bend", () => _model.Duck?.MaxBendDegrees ?? 0f, v => { if (_model.Duck != null) _model.Duck.MaxBendDegrees = v; }, 0f, 90f, 1f));
         Add(DebugCommand.Slider("Animation", "Duck speed", () => _model.Duck?.Sharpness ?? 0f, v => { if (_model.Duck != null) _model.Duck.Sharpness = v; }, 2f, 30f, 1f));
         Add(DebugCommand.Toggle("Animation", "Foot grounding", () => _model.Grounding?.Active ?? false, v => { if (_model.Grounding != null) _model.Grounding.Active = v; }, "Shift the body so the lowest foot touches the ground"));
+        Add(DebugCommand.Toggle("Animation", "Leg IK on stairs", () => _model.Grounding?.LegIK ?? false, v => { if (_model.Grounding != null) _model.Grounding.LegIK = v; }, "Bend each leg so planted feet stand on their own step"));
         Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
@@ -394,6 +395,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Camera", "Distance", () => cam.Distance, v => cam.Distance = v, 1f, 8f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Aim distance", () => cam.AimDistance, v => cam.AimDistance = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Shoulder offset", () => cam.ShoulderOffset, v => cam.ShoulderOffset = v, 0f, 1.5f, 0.05f));
+        Add(DebugCommand.Action("Camera", "Turn camera 90", () => cam.AddLook(90, 0), "Quick side view (e.g. to inspect feet on stairs)"));
         Add(DebugCommand.Slider("Camera", "Return speed", () => cam.ReturnSpeed, v => cam.ReturnSpeed = v, 1f, 20f, 0.5f, "How fast the camera eases back out after being pushed in by walls/ceilings"));
         Add(DebugCommand.Slider("Camera", "Shoulder swap speed", () => cam.ShoulderSwapSharpness, v => cam.ShoulderSwapSharpness = v, 1f, 20f, 0.5f));
         Add(DebugCommand.Slider("Camera", "Field of view", () => cam.Fov, v => cam.Fov = v, 40f, 100f, 1f));

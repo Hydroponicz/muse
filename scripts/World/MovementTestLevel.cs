@@ -156,6 +156,8 @@ public partial class MovementTestLevel : Node3D
     private int _clipFrames;
     private float _maxHead;
     private float _gapMin, _gapMax;
+    private float _footWorst;
+    private int _footSamples;
 
     private void Sample()
     {
@@ -318,7 +320,32 @@ public partial class MovementTestLevel : Node3D
                 StartStairRun(new Vector3(-6, 1.65f, 7.6f), GameActions.MoveForward, 1f, null);
                 break;
             case 25:
-                if (StairRun("walk down stairs", climbing: false)) { _step = 7; _t = 0; }
+                if (StairRun("walk down stairs", climbing: false)) { _step = 26; _t = 0; }
+                break;
+
+            // Stand still part-way up the stairs: every planted foot must rest on its step.
+            case 26:
+                ReleaseAll();
+                Teleport(new Vector3(-6, 0.05f, 2.4f));
+                Input.ActionPress(GameActions.MoveBack, 0.6f);
+                _step = 27; _t = 0;
+                break;
+            case 27 when pos.Z > 4.75f || _t > 6f:
+                Input.ActionRelease(GameActions.MoveBack);
+                _footWorst = 0; _footSamples = 0;
+                _step = 28; _t = 0;
+                break;
+            case 28:
+                if (_t > 1.0f && _player.Model.Grounding is { } g)
+                    for (var f = 0; f < 2; f++)
+                        if (g.FootPlanted[f] > 0.8f)
+                        {
+                            _footWorst = Mathf.Max(_footWorst, Mathf.Abs(g.FootGap[f]));
+                            _footSamples++;
+                        }
+                if (_t < 2.0f) break;
+                Check(_footSamples > 0 && _footWorst < 0.03f, $"standing on stairs: planted feet on their steps (worst gap {_footWorst * 100:0.0} cm, y={pos.Y:0.00})");
+                _step = 7; _t = 0;
                 break;
 
             // Tunnel: 1.3 m ceiling; must not be able to stand inside.

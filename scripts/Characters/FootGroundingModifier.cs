@@ -1,41 +1,57 @@
+using System;
 using Godot;
 
 namespace Muse.Characters;
 
 /// <summary>
-/// Keeps the feet on the ground: after the animation is applied, estimates where
-/// each sole is, finds the ground under each foot, and shifts the whole body
-/// (via the hips) so the lowest foot touches the ground. Uses the lowest point
-/// over a short recent window, so running's in-air moments don't pull the body
-/// down. Must be a child of the Skeleton3D and come before other modifiers.
+/// Foot placement, applied after the animation each frame:
+/// 1. Grounding: shifts the body so the feet touch the ground (fixes clips that
+///    float or sink; uses the lowest point over about one stride so running's
+///    airborne moments don't drag the body down).
+/// 2. Uneven ground (stairs, kerbs): lowers the body so the foot over lower ground
+///    can reach it, then bends the other leg (two-bone IK: hip + knee) so that foot
+///    stands on its higher step. Only planted feet are adjusted; a swinging foot
+///    keeps its animation.
+/// Must be a child of the Skeleton3D and run before other modifiers.
 /// </summary>
 public partial class FootGroundingModifier : SkeletonModifier3D
 {
     public string RootBone { get; set; } = "Hips";
+    public string[] UpperLegBones { get; set; } = { "LeftUpLeg", "RightUpLeg" };
+    public string[] LowerLegBones { get; set; } = { "LeftLeg", "RightLeg" };
     public string[] HeelBones { get; set; } = { "LeftFoot", "RightFoot" };
     public string[] ToeBones { get; set; } = { "LeftToeBase", "RightToeBase" };
-    /// <summary>How far down from the feet to look for ground (m). Beyond this = airborne, no correction.</summary>
+
+    /// <summary>How far down to look for ground (m). Beyond this = airborne, no correction.</summary>
     public float MaxReach { get; set; } = 0.5f;
-    /// <summary>Largest correction allowed either way (m).</summary>
-    public float MaxShift { get; set; } = 0.12f;
-    /// <summary>Recent-history window (s) for the lowest-foot estimate; about one run cycle.</summary>
+    /// <summary>Largest body shift allowed (m).</summary>
+    public float MaxShift { get; set; } = 0.4f;
+    /// <summary>Recent-history window (s) for the animation float/sink correction; about one stride.</summary>
     public float Window { get; set; } = 0.5f;
     public float Sharpness { get; set; } = 12f;
     public uint GroundMask { get; set; } = 1;
+    /// <summary>Per-foot leg IK on uneven ground (stairs).</summary>
+    public bool LegIK { get; set; } = true;
+    /// <summary>A foot counts as planted when its sole is within this height of the floor in the animation (m).</summary>
+    public float PlantedHeight { get; set; } = 0.06f;
 
     /// <summary>Current vertical correction applied to the body (m, + = raised).</summary>
     public float Shift { get; private set; }
-    /// <summary>Gap between the lowest sole and the ground this frame after correction (m), for tests.</summary>
+    /// <summary>Gap between the lowest sole and the ground after correction (m), for tests.</summary>
     public float Gap { get; private set; }
+    /// <summary>Per foot: gap between sole and the ground under it after IK (m), and how planted it is (0..1).</summary>
+    public float[] FootGap { get; } = new float[2];
+    public float[] FootPlanted { get; } = new float[2];
 
     private int _root = -1;
-    private int[] _heels = null!, _toes = null!;
-    private float[] _heelSole = null!, _toeSole = null!; // bone height above the sole at rest (m)
+    private int[] _upper = null!, _lower = null!, _heels = null!, _toes = null!;
+    private float[] _heelSole = null!, _toeSole = null!;
+    private readonly float[] _lift = new float[2];
     private readonly PhysicsRayQueryParameters3D _ray = new();
     private readonly float[] _history = new float[64];
     private readonly float[] _historyTime = new float[64];
     private int _historyCount, _historyHead;
-    private float _time;
+    private float _time, _terrainShift;
 
     public override void _ProcessModificationWithDelta(double delta)
     {
@@ -45,46 +61,129 @@ public partial class FootGroundingModifier : SkeletonModifier3D
         var dt = (float)delta;
         _time += dt;
         var toWorld = skeleton.GlobalTransform;
+        var floorY = (skeleton.GetParent()?.GetParent() as Node3D)?.GlobalPosition.Y ?? toWorld.Origin.Y; // character's feet plane
 
-        // Lowest sole relative to the ground under it, across both feet (heel and toe).
-        var lowest = float.MaxValue;
-        for (var f = 0; f < _heels.Length; f++)
+        // Per foot: animated sole height (world) and the ground under it.
+        Span<float> sole = stackalloc float[2];
+        Span<float> ground = stackalloc float[2];
+        Span<bool> hasGround = stackalloc bool[2];
+        var lowestGap = float.MaxValue;
+        for (var f = 0; f < 2; f++)
         {
-            lowest = Mathf.Min(lowest, SoleGap(skeleton, toWorld, _heels[f], _heelSole[f]));
-            lowest = Mathf.Min(lowest, SoleGap(skeleton, toWorld, _toes[f], _toeSole[f]));
+            var heel = toWorld * skeleton.GetBoneGlobalPose(_heels[f]).Origin;
+            var toe = toWorld * skeleton.GetBoneGlobalPose(_toes[f]).Origin;
+            sole[f] = Mathf.Min(heel.Y - _heelSole[f], toe.Y - _toeSole[f]);
+            var probe = (heel + toe) / 2f;
+            hasGround[f] = GroundUnder(skeleton, probe, sole[f], out ground[f]);
+            if (hasGround[f])
+                lowestGap = Mathf.Min(lowestGap, sole[f] - ground[f]);
+            // Planted = foot near the floor in the animation itself (independent of terrain).
+            var animHeight = sole[f] - floorY;
+            FootPlanted[f] = 1f - Mathf.SmoothStep(PlantedHeight * 0.5f, PlantedHeight * 2f, animHeight);
         }
 
-        float target;
-        if (lowest == float.MaxValue || lowest > MaxReach)
+        // 1) Animation float/sink correction, measured against the character's own floor.
+        var floorGap = Mathf.Min(sole[0], sole[1]) - floorY;
+        float animFix;
+        if (lowestGap == float.MaxValue || lowestGap > MaxReach)
         {
-            target = 0f; // airborne or no ground found: no correction
+            animFix = 0f;
             _historyCount = 0;
         }
         else
         {
-            Push(lowest);
-            target = Mathf.Clamp(-WindowMin(), -MaxShift, MaxShift);
+            Push(floorGap);
+            animFix = -WindowMin();
         }
-        Shift = Mathf.Lerp(Shift, target, 1f - Mathf.Exp(-Sharpness * dt));
-        Gap = lowest == float.MaxValue ? 0f : lowest + Shift;
+
+        // 2) Terrain: drop the body to the lowest planted foot's ground (never raise:
+        //    the capsule already climbs steps). The other foot is lifted by IK.
+        var terrain = 0f;
+        if (LegIK)
+            for (var f = 0; f < 2; f++)
+                if (hasGround[f] && FootPlanted[f] > 0.5f)
+                    terrain = Mathf.Min(terrain, ground[f] - floorY);
+        _terrainShift = Mathf.Lerp(_terrainShift, terrain, 1f - Mathf.Exp(-Sharpness * dt));
+
+        var target = Mathf.Clamp(animFix, -0.12f, 0.12f) + _terrainShift;
+        Shift = Mathf.Lerp(Shift, Mathf.Clamp(target, -MaxShift, MaxShift), 1f - Mathf.Exp(-Sharpness * dt));
+        Gap = lowestGap == float.MaxValue ? 0f : lowestGap + Shift;
 
         if (Mathf.Abs(Shift) > 0.0005f)
         {
-            // World "up" by Shift metres, expressed in the root bone's parent (skeleton) space.
             var local = toWorld.Basis.Inverse() * (Vector3.Up * Shift);
             skeleton.SetBonePosePosition(_root, skeleton.GetBonePosePosition(_root) + local);
         }
+
+        // 3) Leg IK: planted feet go exactly onto the ground under them.
+        for (var f = 0; f < 2; f++)
+        {
+            var wanted = 0f;
+            if (LegIK && hasGround[f])
+                wanted = FootPlanted[f] * Mathf.Clamp(ground[f] - (sole[f] + Shift), -0.1f, MaxShift);
+            _lift[f] = Mathf.Lerp(_lift[f], wanted, 1f - Mathf.Exp(-Sharpness * 1.5f * dt));
+            if (Mathf.Abs(_lift[f]) > 0.002f)
+                SolveLeg(skeleton, f, _lift[f]);
+            FootGap[f] = hasGround[f] ? sole[f] + Shift + _lift[f] - ground[f] : 0f;
+        }
     }
 
-    private float SoleGap(Skeleton3D skeleton, Transform3D toWorld, int bone, float soleOffset)
+    /// <summary>Two-bone IK: move the ankle up by <paramref name="lift"/> metres, keeping the foot's orientation.</summary>
+    private void SolveLeg(Skeleton3D skeleton, int f, float lift)
     {
-        var p = toWorld * skeleton.GetBoneGlobalPose(bone).Origin;
-        var sole = p.Y - soleOffset;
-        _ray.From = new Vector3(p.X, p.Y + 0.3f, p.Z);
-        _ray.To = new Vector3(p.X, sole - MaxReach, p.Z);
+        var toSkel = skeleton.GlobalTransform.AffineInverse();
+        var hipPose = skeleton.GetBoneGlobalPose(_upper[f]);
+        var kneePose = skeleton.GetBoneGlobalPose(_lower[f]);
+        var anklePose = skeleton.GetBoneGlobalPose(_heels[f]);
+        var hip = hipPose.Origin;
+        var knee = kneePose.Origin;
+        var ankle = anklePose.Origin;
+        var target = ankle + toSkel.Basis * (Vector3.Up * lift);
+
+        var a = hip.DistanceTo(knee);
+        var b = knee.DistanceTo(ankle);
+        var c = Mathf.Clamp(hip.DistanceTo(target), Mathf.Abs(a - b) + 1e-3f, a + b - 1e-3f);
+
+        // Bend the knee so hip->ankle has length c (law of cosines), within the leg's own bend plane.
+        var axis = (knee - hip).Cross(ankle - knee);
+        if (axis.LengthSquared() < 1e-8f)
+            axis = skeleton.GetBoneGlobalPose(_root).Basis.X; // straight leg: use the hips' side axis
+        axis = axis.Normalized();
+        var currentKnee = (hip - knee).AngleTo(ankle - knee);
+        var wantedKnee = Mathf.Acos(Mathf.Clamp((a * a + b * b - c * c) / (2 * a * b), -1f, 1f));
+        // Opening the knee angle (straightening) rotates the shin about -axis.
+        RotateBoneGlobal(skeleton, _lower[f], new Quaternion(axis, currentKnee - wantedKnee));
+
+        // Swing the whole leg from the hip so the ankle points at the target.
+        var newAnkle = skeleton.GetBoneGlobalPose(_heels[f]).Origin;
+        var from = (newAnkle - hip).Normalized();
+        var to = (target - hip).Normalized();
+        var swingAxis = from.Cross(to);
+        if (swingAxis.LengthSquared() > 1e-10f)
+            RotateBoneGlobal(skeleton, _upper[f], new Quaternion(swingAxis.Normalized(), from.AngleTo(to)));
+
+        // Keep the foot's animated orientation (only its position follows the leg).
+        var parent = skeleton.GetBoneParent(_heels[f]);
+        var parentRot = skeleton.GetBoneGlobalPose(parent).Basis.GetRotationQuaternion();
+        skeleton.SetBonePoseRotation(_heels[f], (parentRot.Inverse() * anklePose.Basis.GetRotationQuaternion()).Normalized());
+    }
+
+    private static void RotateBoneGlobal(Skeleton3D skeleton, int bone, Quaternion rotation)
+    {
+        var global = skeleton.GetBoneGlobalPose(bone).Basis.GetRotationQuaternion();
+        var parent = skeleton.GetBoneParent(bone);
+        var parentRot = parent >= 0 ? skeleton.GetBoneGlobalPose(parent).Basis.GetRotationQuaternion() : Quaternion.Identity;
+        skeleton.SetBonePoseRotation(bone, (parentRot.Inverse() * (rotation * global)).Normalized());
+    }
+
+    private bool GroundUnder(Skeleton3D skeleton, Vector3 at, float soleY, out float groundY)
+    {
+        _ray.From = new Vector3(at.X, Mathf.Max(at.Y, soleY) + MaxShift, at.Z);
+        _ray.To = new Vector3(at.X, soleY - MaxReach, at.Z);
         _ray.CollisionMask = GroundMask;
         var hit = skeleton.GetWorld3D().DirectSpaceState.IntersectRay(_ray);
-        return hit.Count > 0 ? sole - ((Vector3)hit["position"]).Y : float.MaxValue;
+        groundY = hit.Count > 0 ? ((Vector3)hit["position"]).Y : 0f;
+        return hit.Count > 0;
     }
 
     private void Push(float gap)
@@ -113,31 +212,26 @@ public partial class FootGroundingModifier : SkeletonModifier3D
         if (_root >= 0)
             return true;
         _root = skeleton.FindBone(RootBone);
-        _heels = new int[HeelBones.Length];
-        _toes = new int[ToeBones.Length];
-        _heelSole = new float[HeelBones.Length];
-        _toeSole = new float[ToeBones.Length];
+        _upper = new int[2]; _lower = new int[2]; _heels = new int[2]; _toes = new int[2];
+        _heelSole = new float[2]; _toeSole = new float[2];
         var scaleY = skeleton.GlobalTransform.Basis.Scale.Y;
-        // At rest the model stands with its lowest point on y = 0 (the asset pipeline guarantees it).
-        for (var i = 0; i < HeelBones.Length; i++)
+        var model = skeleton.GetParent()?.GetParent() as Node3D;
+        var restOffset = model == null ? 0f : skeleton.GlobalTransform.Origin.Y - model.GlobalTransform.Origin.Y;
+        for (var i = 0; i < 2; i++)
         {
+            _upper[i] = skeleton.FindBone(UpperLegBones[i]);
+            _lower[i] = skeleton.FindBone(LowerLegBones[i]);
             _heels[i] = skeleton.FindBone(HeelBones[i]);
             _toes[i] = skeleton.FindBone(ToeBones[i]);
-            if (_heels[i] < 0 || _toes[i] < 0 || _root < 0)
+            if (_root < 0 || _upper[i] < 0 || _lower[i] < 0 || _heels[i] < 0 || _toes[i] < 0)
             {
                 _root = -1;
                 return false;
             }
-            _heelSole[i] = skeleton.GetBoneGlobalRest(_heels[i]).Origin.Y * scaleY + RestOffset(skeleton);
-            _toeSole[i] = skeleton.GetBoneGlobalRest(_toes[i]).Origin.Y * scaleY + RestOffset(skeleton);
+            // At rest the model's lowest point is on its feet plane (the asset pipeline guarantees it).
+            _heelSole[i] = skeleton.GetBoneGlobalRest(_heels[i]).Origin.Y * scaleY + restOffset;
+            _toeSole[i] = skeleton.GetBoneGlobalRest(_toes[i]).Origin.Y * scaleY + restOffset;
         }
         return true;
-    }
-
-    /// <summary>Height of the skeleton origin above the model's feet plane (usually 0).</summary>
-    private static float RestOffset(Skeleton3D skeleton)
-    {
-        var model = skeleton.GetParent()?.GetParent() as Node3D; // Armature -> model root
-        return model == null ? 0f : (skeleton.GlobalTransform.Origin.Y - model.GlobalTransform.Origin.Y);
     }
 }
