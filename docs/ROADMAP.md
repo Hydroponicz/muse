@@ -46,6 +46,7 @@ playable build merged `preview → main`.
 
 ## M5 — World map, bases, research, logistics
 - World map: choose base location anywhere, contracts worldwide, multiple bases
+- Region kits v1 (urban + rural buildings, regional vegetation) driving mission map generation
 - Base facilities with soldier benefits
 - Research tree
 - Corporate front office: civilian staff who bring in contracts and clients
@@ -69,5 +70,5 @@ playable build merged `preview → main`.
 ## Decisions pending (director to approve)
 - Mission type list (director researching real-world PMC work)
 - Time period / setting
-- Regional map generation approach
+- Which region kits ship first
 - Working title

@@ -61,8 +61,11 @@ Mission variety comes from several systems layered together:
 - XCOM-style world map: the player chooses anywhere in the world for their
   base of operations, can later build **multiple bases**, and runs missions
   for clients all over the world. **Approved**
-- Mission maps that reflect the real region (generation approach under
-  discussion). **Open**
+- **Region kits.** Mission maps are generated, not real-world map data.
+  Each region (e.g. Western USA for an HQ in LA, Eastern Europe for Moscow)
+  has a kit of region-appropriate buildings for **urban and rural** areas
+  and region-correct trees and vegetation. Missions in that region are
+  built from its kit. New regions = new kits. **Approved**
 - Time period. **Open**
 
 ### 4.2 Company structure
@@ -116,6 +119,6 @@ Mission variety comes from several systems layered together:
 
 - Full list of mission types (director researching real-world PMC work).
 - Time period / setting.
-- How regional mission maps are generated.
+- Which region kits ship first.
 - Intel phase details (costs, risks, how findings carry into mission day).
 - Working title (codename: Muse).
