@@ -26,7 +26,7 @@ jobs:
         run: dotnet test tests/Muse.Core.Tests --logger "console;verbosity=normal"
 
   godot-build:
-    name: Godot ${{ env.GODOT_VERSION }} build + headless boot
+    name: Godot 4.7.2 build + headless boot
     runs-on: ubuntu-latest
     needs: core-tests
     steps:
