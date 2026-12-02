@@ -1,47 +1,115 @@
-# Game Design Document — Muse (working title)
+# Game Design Document — Muse (codename)
 
 > Living document. Only ideas the director has approved go in here.
+> Each feature carries a status:
+> **Approved** (build it) · **Parked** (liked, needs more design before building) ·
+> **Near 1.0** (planned, scheduled late) · **Post-1.0** (after release).
 > Proposals are discussed first, then added.
+
+Target: **1.0 release in roughly two years.** Single-player.
 
 ## 1. Pitch
 
 A third-person roguelike shooter where you run a **private military
-contracting company (PMC)** specializing in **bodyguarding and VIP escort**,
-on foot and in vehicles. Missions are dynamic and highly replayable
-(inspiration: Hitman's sandbox replayability), wrapped in an XCOM-style
-company-management meta layer.
+contracting company (PMC)** specializing in **bodyguarding, VIP escort and
+other believable real-world security contracts**, on foot and in vehicles.
+Every mission is dynamic and high-stakes (inspiration: Hitman's sandbox
+replayability), wrapped in an XCOM-style company-management layer played
+across a world map.
 
 ## 2. Pillars
 
-1. **Protect the principal** — the core verb is keeping someone else alive.
-2. **Every contract plays differently** — roguelike, procedurally varied missions and ambushes.
-3. **Your company, your people** — deep customization and attachment to soldiers who can die.
+1. **Protect the principal.** The core verb is keeping someone or something else alive.
+2. **Every contract is dynamic and high-stakes.** No two runs of a mission play the same.
+3. **Your company, your people.** Deep customization and attachment to soldiers who can die.
+4. **Built to grow.** Missions, traits, facilities, factions and regions are
+   modular content, so the game can keep expanding up to 1.0 and beyond
+   (see `ARCHITECTURE.md`).
 
 ## 3. Mission layer (real-time)
 
-- Third-person, real-time combat.
-- Contract types: VIP escort **on foot** and **in vehicle convoys**; bodyguarding.
-- Convoys and VIPs can be **ambushed** dynamically.
+- Third-person, real-time combat, on foot and in vehicles. **Approved**
+- **Mission variety:** a range of believable real-world contract types, not
+  only escorts: VIP escort (on foot / vehicle convoy), bodyguarding,
+  **hostage extraction**, and more to be defined (director is researching
+  real PMC / security work). **Approved**, list of types TBD
+- Convoys and VIPs can be **ambushed** dynamically. **Approved**
+
+### 3.1 What makes missions dynamic
+
+Mission variety comes from several systems layered together:
+
+- **AI Director (top priority).** A runtime system that watches the mission
+  and decides when, where and how threats appear, to keep every mission
+  dynamic, tense and high-stakes. Must be extremely dynamic and fun; it gets
+  dedicated design and iteration time. **Approved**
+- **VIP personalities.** Each client/VIP has traits that change how they
+  behave under pressure (e.g. panicky, stubborn, secretive, celebrity).
+  One input among many, not the only source of variety. **Approved**
+- **Pre-mission intel phase.** Spend resources to scout, buy information,
+  etc. before deploying. **Parked**: director to design further.
 
 ## 4. Company layer (meta)
 
-- **Research & upgrades** for the PMC (XCOM-style).
-- **Base building** — facilities give soldiers unique benefits.
-- **Logistics** — e.g. soldiers packing ammo and gear for upcoming missions;
-  a motor pool / garage storing the vehicles used for escorts.
-- **Recruitment & customization** — everything down to soldier names and looks.
+### 4.1 World map and bases
+- XCOM-style world map: the player chooses anywhere in the world for their
+  base of operations, can later build **multiple bases**, and runs missions
+  for clients all over the world. **Approved**
+- Mission maps that reflect the real region (generation approach under
+  discussion). **Open**
+- Time period. **Open**
 
-## 5. The Leader
+### 4.2 Company structure
+- **Corporate front office.** Build it out and hire **civilian office
+  workers** who bring in contracts and clients. **Approved**
+- **Back end / logistics.** Where soldiers' gear and equipment is stored and
+  **shipped around the world** to where clients' contracts need it; includes
+  the motor pool for escort vehicles. **Approved**
+- **Research & upgrades** (XCOM-style). **Approved**
+- **Base facilities** that give soldiers unique benefits. **Approved**
 
-- The player's company leader is a character in their own right and can die.
-- **Permadeath mode** available.
+### 4.3 Reputation
+- Company reputation responds to how contracts are carried out.
+  A **bad reputation can unlock shadier clients**. Details to be designed
+  when built. **Approved** (concept)
 
-## 6. Tech & art
+### 4.4 Rival PMCs
+- Rival companies competing in the same world. **Near 1.0**. Core systems
+  should leave room for them (factions are data, not hard-coded).
+
+## 5. Soldiers
+
+- Recruitment and customization down to names and looks. **Approved**
+- **Stress, quirks and traits.** Soldiers gain traits and perks from what
+  happens to them in combat, both when things go wrong (e.g. lasting
+  trauma) and when they go right. **Approved**
+
+## 6. The Leader
+
+- The player's company leader is a character in their own right and can die. **Approved**
+- **The Leader deploys into the field** and is playable. Early game
+  encourages it: the player goes in as the Leader to train new recruits
+  and earn money without paying extra soldiers. **Approved**
+- **Permadeath mode**, including a variant where the Leader's death is
+  **game over**. **Approved**
+
+## 7. Scope
+
+- **1.0: single-player.**
+- **Post-1.0:** co-op, and a versus mode where one player runs an opposing
+  PMC or takes over as the AI Director. Not built before 1.0, but the AI
+  Director's design should keep this possible (see `ARCHITECTURE.md`).
+
+## 8. Tech & art
 
 - Godot 4.7.2, C#. Engine-independent rules in `Muse.Core`, unit-tested.
 - Seeded randomness for all procedural content (reproducible runs).
 - Placeholder 3D assets from meshy.ai; may be replaced with hand-made models later.
 
-## 7. Open questions
+## 9. Open questions
 
-_See the "Decisions pending" list in ROADMAP.md._
+- Full list of mission types (director researching real-world PMC work).
+- Time period / setting.
+- How regional mission maps are generated.
+- Pre-mission intel phase design.
+- Working title (codename: Muse).

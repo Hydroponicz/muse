@@ -19,8 +19,11 @@ playable build merged `preview → main`.
 - **Exit test:** is a 5-minute escort fun with cubes?
 
 ## M2 — Dynamic missions (the roguelike core)
+- **AI Director v1** (top design priority): intensity tracking, threat budget,
+  varied ambush tactics. Iterated on in every milestone after this.
 - Mission generator in `Muse.Core`: seed → route, threat level, ambush points, modifiers
-- Ambush director (pacing of threats, Left 4 Dead–style "AI director")
+- VIP personalities v1
+- Second mission type (e.g. hostage extraction) to prove mission types are modular
 - Squad: 2–4 friendly AI bodyguards with simple orders
 - Injuries, bleed-out, and VIP health as a fail state
 - **Exit test:** play the same contract type 10 times; are the runs meaningfully different?
@@ -31,16 +34,21 @@ playable build merged `preview → main`.
 - **Exit test:** a convoy ambush that transitions to on-foot evac
 
 ## M4 — Company layer v1
-- Roster: recruit, name, customize looks, stats/traits, injuries, death
-- The Leader character + permadeath option
+- Roster: recruit, name, customize looks, stats, injuries, death
+- Traits, quirks and stress earned from combat (good and bad outcomes)
+- The Leader: playable in the field, early game built around deploying them
+- Permadeath mode, incl. Leader-death game over variant
+- Reputation v1
 - Contract board → pick mission → debrief with pay, XP, casualties
 - Save/load
 - **Exit test:** a full loop: hire → deploy → lose someone → hire again
 
-## M5 — Base, research, logistics
+## M5 — World map, bases, research, logistics
+- World map: choose base location anywhere, contracts worldwide, multiple bases
 - Base facilities with soldier benefits
 - Research tree
-- Logistics: armory, ammo/gear packing, motor pool for vehicles
+- Corporate front office: civilian staff who bring in contracts and clients
+- Logistics back end: gear storage, motor pool, shipping equipment worldwide
 - **Exit test:** meaningful choices between missions
 
 ## M6 — Content & polish
@@ -48,5 +56,19 @@ playable build merged `preview → main`.
 - More maps, contract types, enemy factions
 - Balancing, performance, first external playtest
 
+## M7 — Toward 1.0
+- Rival PMCs
+- Remaining mission types, regions, polish, release prep
+
+## Post-1.0 (not scheduled)
+- Co-op
+- Versus: a player runs an opposing PMC or takes over as the AI Director
+
+## Parked (needs design)
+- Pre-mission intel phase
+
 ## Decisions pending (director to approve)
-_Tracked in conversation; approved items move into GDD.md._
+- Mission type list (director researching real-world PMC work)
+- Time period / setting
+- Regional map generation approach
+- Working title

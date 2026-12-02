@@ -24,4 +24,5 @@ specializes in bodyguarding and VIP escort — on foot and in vehicles.
 3. Run logic tests: `dotnet test tests/Muse.Core.Tests`
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
-for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the production plan.
+for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the production plan,
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is structured.
