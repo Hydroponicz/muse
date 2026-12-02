@@ -8,7 +8,7 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | idle | Soldier_Combat_Idle | loop | `--bone-offset RightArm:x:-40 --bone-offset RightArm:y:12 --bone-offset LeftArm:y:-6 --bone-offset neck:x:8` (right arm was held out raised; head looked down) | 0 |
 | walk | Soldier_Jog export, meshy preset "Walking" | loop | `--action Walking_Armature` (replaced the generated walk, which looked unnatural) | 1.41 m/s (measured), plays alone at 1.4 m/s |
 | run | Soldier_Jog export, meshy preset "Running" | loop | `--action Running_Armature` (used instead of the generated Jog_001: stiff neck, slow) | 4.77 m/s (measured), plays alone at 3.8 m/s |
-| sprint | Soldier_Sprint | loop | | 3.57 m/s (measured), plays alone at 6.2 m/s (sped up) |
+| sprint | Soldier_Jog export, meshy preset "Running" | loop | `--action Running_Armature --bone-offset Spine02:x:-6` (extra forward lean). Replaced the meshy "RunFast" sprint: cartoonish (arms flung wide, huge leaps) and authored for 3.6 m/s, so it played 1.7x fast and looked frantic | 4.77 m/s, plays alone at 6.2 m/s (1.3x) |
 | crouch_idle | Soldier_Crouch_Idle | loop | | 0 |
 | crouch_walk | Soldier_Crouch_Walk | loop | | 1.51 m/s |
 | slide | Soldier_Slide | oneshot | | (timed to the gameplay slide) |

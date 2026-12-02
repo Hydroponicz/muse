@@ -33,7 +33,7 @@ public static class SoldierClips
         // BlendAt = the gameplay speed where each clip plays alone (walk / full tilt / sprint).
         new(Walk, Dir + "walk.glb", Loop: true, NativeSpeed: 1.41f, BlendAt: 1.4f),
         new(Run, Dir + "run.glb", Loop: true, NativeSpeed: 4.77f, BlendAt: 3.8f),
-        new(Sprint, Dir + "sprint.glb", Loop: true, NativeSpeed: 3.57f, BlendAt: 6.2f),
+        new(Sprint, Dir + "sprint.glb", Loop: true, NativeSpeed: 4.77f, BlendAt: 6.2f),
         new(CrouchIdle, Dir + "crouch_idle.glb", Loop: true),
         new(CrouchWalk, Dir + "crouch_walk.glb", Loop: true, NativeSpeed: 1.51f),
         new(Slide, Dir + "slide.glb", Loop: false),
