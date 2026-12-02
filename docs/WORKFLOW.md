@@ -21,7 +21,9 @@ No feature branches. After a merge to `main`, work continues on `preview`.
 
 - CI green (tests + Godot build + headless boot).
 - Rules logic in `Muse.Core` has unit tests.
-- **Relevant debug commands added**, usable from both keyboard and controller.
+- **Relevant debug commands added**, usable from both keyboard and controller:
+  register them with `DebugCommands.Registry.Register(DebugCommand.Toggle/Slider/Action(...))`
+  in `_Ready` and dispose the handle in `_ExitTree`. They appear in the debug menu and console automatically.
 - Works with keyboard & mouse and with a gamepad, with correct button prompts.
 - Design doc updated if the feature changed the design.
 

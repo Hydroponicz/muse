@@ -11,10 +11,10 @@ playable build merged `preview → main`.
 
 ## M1 — "Walk the principal" (on-foot prototype, grey boxes)
 Order is top to bottom. Each item is one `feature/*` branch → PR into `preview`.
-- 1.0 Input foundation: action map for KB&M + gamepads, device detection,
+- ✅ 1.0 Input foundation: action map for KB&M + gamepads, device detection,
   automatic button-prompt switching (KB&M, PlayStation, Xbox, generic).
   Basic rumble. (Advanced DualSense feedback: later milestone.)
-- 1.1 Debug framework: controller-friendly debug menu + keyboard console.
+- ✅ 1.1 Debug framework: controller-friendly debug menu + keyboard console.
 - 1.2 Third-person controller: walk, sprint, crouch, slide from sprint, fluid movement.
 - 1.3 Over-the-shoulder camera: aim zoom, shoulder swap, wall collision.
 - 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).

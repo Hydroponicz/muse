@@ -31,6 +31,7 @@ public partial class DevCommandLine : Node
         if (--_framesLeft > 0)
             return;
         var image = GetViewport().GetTexture().GetImage();
+        image.Convert(Image.Format.Rgb8); // drop alpha so the PNG matches what is on screen
         var err = image.SavePng(_screenshotPath!);
         GD.Print(err == Error.Ok ? $"[Dev] Screenshot saved: {_screenshotPath}" : $"[Dev] Screenshot failed: {err}");
         GetTree().Quit();

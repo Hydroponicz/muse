@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Godot;
+using Muse.Core.Debug;
 using Muse.Core.Input;
+using Muse.Debug;
 
 namespace Muse.InputSystem;
 
@@ -18,6 +20,7 @@ public partial class InputDevices : Node
 
     private readonly ActiveDeviceTracker _tracker = new();
     private readonly Dictionary<int, DeviceFamily> _padFamilies = new();
+    private readonly List<System.IDisposable> _debugCommands = new();
 
     /// <summary>Global rumble on/off (settings menu later; debug menu now).</summary>
     public bool RumbleEnabled { get; set; } = true;
@@ -39,7 +42,30 @@ public partial class InputDevices : Node
             OnJoyConnectionChanged(id, true);
     }
 
-    public override void _ExitTree() => Input.JoyConnectionChanged -= OnJoyConnectionChanged;
+    public override void _Ready()
+    {
+        var r = DebugCommands.Registry;
+        _debugCommands.Add(r.Register(DebugCommand.Toggle("Input", "Rumble",
+            () => RumbleEnabled, v => RumbleEnabled = v, "Gamepad vibration on/off")));
+        _debugCommands.Add(r.Register(DebugCommand.Slider("Input", "Rumble strength",
+            () => RumbleStrength, v => RumbleStrength = v, 0f, 1f, 0.05f)));
+        _debugCommands.Add(r.Register(DebugCommand.Action("Input", "Test rumble",
+            () => Rumble(0.6f, 1f, 0.4f), "Short rumble on the active gamepad")));
+        _debugCommands.Add(r.Register(DebugCommand.Action("Input", "List gamepads", () =>
+        {
+            foreach (var (id, name, family) in ConnectedPads())
+                DebugMenu.Instance?.Log($"Gamepad #{id} \"{name}\" -> {family.DisplayName()}");
+            if (Input.GetConnectedJoypads().Count == 0)
+                DebugMenu.Instance?.Log("No gamepads connected");
+        }, "Print connected gamepads to the debug log")));
+    }
+
+    public override void _ExitTree()
+    {
+        Input.JoyConnectionChanged -= OnJoyConnectionChanged;
+        foreach (var handle in _debugCommands)
+            handle.Dispose();
+    }
 
     public override void _Input(InputEvent e)
     {

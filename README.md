@@ -23,6 +23,13 @@ specializes in bodyguarding and VIP escort — on foot and in vehicles.
 2. Open `project.godot` in Godot, press **Build**, then **Play**.
 3. Run logic tests: `dotnet test tests/Muse.Core.Tests`
 
+## Debug menu
+
+Press **F1** (keyboard) or **Create / View / Back** (gamepad) in any scene.
+Navigate with D-pad / stick / arrows, Cross/A/Enter to press, left/right to
+change sliders. Keyboard users get a console at the bottom (`help` lists commands,
+Up/Down for history). Every feature registers its own commands (see `docs/WORKFLOW.md`).
+
 ## Debug scenes
 
 | Scene | What it's for |
@@ -30,6 +37,7 @@ specializes in bodyguarding and VIP escort — on foot and in vehicles.
 | `scenes/debug/InputTest.tscn` | Live view of every action, the active device, button prompts for each controller family, and rumble test. |
 
 Dev command-line options (after `--`): `--screenshot=out.png` saves a screenshot and quits;
+`--open-debug-menu` opens the debug menu on start;
 `--prompt-family=PlayStation` starts the input test on that controller's prompts.
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
