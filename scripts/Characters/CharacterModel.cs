@@ -115,7 +115,7 @@ public partial class CharacterModel : Node3D
         // authored speed. Faster than the fastest clip = play that clip faster.
         var native = NativeSpeedAt(points, speed);
         var scale = native > 0.05f ? Speed / native : 1f;
-        Tree.Set($"parameters/{prefix}_rate/scale", Mathf.Clamp(scale, 0.5f, 2f));
+        Tree.Set($"parameters/{prefix}_rate/scale", Mathf.Clamp(scale, 0.4f, 2.2f));
     }
 
     private static float NativeSpeedAt(List<(float Speed, float Native)> points, float speed)
@@ -214,7 +214,7 @@ public partial class CharacterModel : Node3D
             if (!_loaded.Contains(name))
                 continue;
             var info = Clips.First(c => c.Name == name);
-            var position = info.NativeSpeed; // idle sits at 0
+            var position = info.BlendPosition; // idle sits at 0
             space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(name) }, position, -1, name);
             points.Add((position, info.NativeSpeed));
         }

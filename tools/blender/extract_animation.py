@@ -27,6 +27,7 @@ p.add_argument("--output", required=True)
 p.add_argument("--name", required=True)
 p.add_argument("--mode", choices=["loop", "oneshot", "keep"], default="loop")
 p.add_argument("--root-bone", default="Hips")
+p.add_argument("--action", default=None, help="name (or part of it) of the action to use when the file has several")
 p.add_argument("--bone-offset", action="append", default=[],
                help="BONE:AXIS:DEGREES posture fix applied to the whole clip (rotation of the bone and "
                     "everything below it, about a model-space axis through the joint). "
@@ -56,7 +57,36 @@ for bone in arm.data.bones:
         base = bone.name[len("mixamorig:"):]
         bone.name = MIXAMO_TO_SOLDIER.get(base, base)
         renamed += 1
-action = arm.animation_data.action if arm.animation_data else bpy.data.actions[0]
+# Some exports carry several actions (e.g. a still T-pose plus the real clip):
+# take the one with the most motion, unless --action names one.
+def _motion(act):
+    total = 0.0
+    for fc in act.fcurves:
+        vals = [k.co[1] for k in fc.keyframe_points]
+        if vals:
+            total += max(vals) - min(vals)
+    return total
+_actions = list(bpy.data.actions)
+import os as _os, re as _re
+_hints = [t.lower() for t in _re.split(r"[^A-Za-z]+", _os.path.splitext(_os.path.basename(args.input))[0])
+          if len(t) > 2 and t.lower() not in ("soldier", "rigged", "pose", "glb", "anim", "animation")]
+if args.action:
+    action = next(a for a in _actions if args.action.lower() in a.name.lower())
+else:
+    # Prefer an action whose name matches the file name (e.g. "Jog" in Soldier_Jog.glb).
+    named = [a for a in _actions if any(h in a.name.lower() for h in _hints)]
+    action = max(named or _actions, key=_motion)
+if len(_actions) > 1:
+    print("ACTIONS_IN_FILE", [(a.name, round(_motion(a), 2)) for a in _actions], "-> using", action.name)
+arm.animation_data_create()
+arm.animation_data.action = action
+# Keep only the chosen clip: the glTF exporter writes every action in the file.
+for other in [a for a in _actions if a != action]:
+    bpy.data.actions.remove(other)
+for obj in bpy.context.scene.objects:
+    if obj.animation_data:
+        for track in list(obj.animation_data.nla_tracks):
+            obj.animation_data.nla_tracks.remove(track)
 action.name = args.name
 scale = arm.scale.x  # armature-space units -> metres
 fps = bpy.context.scene.render.fps

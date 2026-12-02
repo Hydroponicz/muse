@@ -3,9 +3,14 @@ using System.Collections.Generic;
 namespace Muse.Characters;
 
 /// <summary>One animation clip: where it lives and how it's used.</summary>
-/// <param name="NativeSpeed">Ground speed (m/s) the clip was authored at; playback is scaled
-/// so feet match the actual movement speed. 0 for idles and one-shots.</param>
-public sealed record ClipInfo(string Name, string Path, bool Loop, float NativeSpeed = 0f);
+/// <param name="NativeSpeed">Ground speed (m/s) the clip was authored at (measured by the asset
+/// pipeline); playback is scaled so feet match the actual movement speed. 0 for idles and one-shots.</param>
+/// <param name="BlendAt">Gameplay speed (m/s) at which this clip plays on its own in the locomotion
+/// blend (e.g. walk at the walking pace, run at full stick tilt). Defaults to NativeSpeed.</param>
+public sealed record ClipInfo(string Name, string Path, bool Loop, float NativeSpeed = 0f, float? BlendAt = null)
+{
+    public float BlendPosition => BlendAt ?? NativeSpeed;
+}
 
 /// <summary>Animation set for humanoids on the soldier skeleton (meshy rig, 24 bones).</summary>
 public static class SoldierClips
@@ -20,13 +25,15 @@ public static class SoldierClips
 
     private const string Dir = "res://assets/animations/soldier/";
 
-    // Walk and run are listed but optional: they're used automatically once their files exist.
+    // Clips are optional: each is used automatically once its file exists.
     public static IReadOnlyList<ClipInfo> All { get; } = new ClipInfo[]
     {
         new(Idle, Dir + "idle.glb", Loop: true),
-        new(Walk, Dir + "walk.glb", Loop: true, NativeSpeed: 1.0f),
-        new(Run, Dir + "run.glb", Loop: true, NativeSpeed: 3.8f),
-        new(Sprint, Dir + "sprint.glb", Loop: true, NativeSpeed: 6.2f),
+        // Native speeds measured from planted-foot slide (tools/blender/measure_stride_speed.py);
+        // BlendAt = the gameplay speed where each clip plays alone (walk / full tilt / sprint).
+        new(Walk, Dir + "walk.glb", Loop: true, NativeSpeed: 1.41f, BlendAt: 1.4f),
+        new(Run, Dir + "run.glb", Loop: true, NativeSpeed: 4.77f, BlendAt: 3.8f),
+        new(Sprint, Dir + "sprint.glb", Loop: true, NativeSpeed: 3.57f, BlendAt: 6.2f),
         new(CrouchIdle, Dir + "crouch_idle.glb", Loop: true),
         new(CrouchWalk, Dir + "crouch_walk.glb", Loop: true, NativeSpeed: 1.51f),
         new(Slide, Dir + "slide.glb", Loop: false),
