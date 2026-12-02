@@ -28,9 +28,13 @@ p.add_argument("--name", required=True)
 p.add_argument("--mode", choices=["loop", "oneshot", "keep"], default="loop")
 p.add_argument("--root-bone", default="Hips")
 p.add_argument("--bone-offset", action="append", default=[],
-               help="BONE:AXIS:DEGREES posture fix applied to the whole clip, AXIS in model space: "
-                    "x = pitch (+ tips the bone backward), y = roll sideways (+ toward the character's left), "
-                    "z = turn. e.g. --bone-offset neck:x:8 --bone-offset LeftArm:y:6. Repeatable.")
+               help="BONE:AXIS:DEGREES posture fix applied to the whole clip (rotation of the bone and "
+                    "everything below it, about a model-space axis through the joint). "
+                    "x = forward/back: + tips an UPWARD bone (neck, spine) back, but swings a HANGING bone "
+                    "(arm at the side) FORWARD. y = sideways: + moves an upward bone's tip and a hanging "
+                    "bone's tip toward the character's LEFT. z = twist. "
+                    "e.g. --bone-offset neck:x:16 (lift a craning head), --bone-offset RightArm:x:-40 (bring a "
+                    "raised right arm down/back). Repeatable.")
 p.add_argument("--loop-fix", type=float, default=0.25,
                help="loop mode: blend the last fraction of the clip into its first frame so it loops seamlessly (0 = off)")
 args = p.parse_args(argv)
