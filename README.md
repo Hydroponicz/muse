@@ -34,6 +34,7 @@ Up/Down for history). Every feature registers its own commands (see `docs/WORKFL
 
 | Scene | What it's for |
 |---|---|
+| `scenes/debug/MovementTest.tscn` | Grey-box range for the third-person controller and camera: cover blocks, walls, low tunnel, ramp, stairs, sprint lane. `-- --self-test` runs an automated movement check (used by CI). |
 | `scenes/debug/InputTest.tscn` | Live view of every action, the active device, button prompts for each controller family, and rumble test. |
 
 Dev command-line options (after `--`): `--screenshot=out.png` saves a screenshot and quits;

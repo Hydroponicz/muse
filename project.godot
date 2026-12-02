@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Muse"
 config/description="Third-person roguelike PMC bodyguard / VIP escort shooter."
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/debug/MovementTest.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [autoload]
@@ -25,6 +25,10 @@ window/stretch/mode="canvas_items"
 [dotnet]
 
 project/assembly_name="Muse"
+
+[physics]
+
+common/physics_interpolation=true
 
 [rendering]
 

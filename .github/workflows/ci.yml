@@ -64,7 +64,7 @@ jobs:
       - name: Boot scenes (headless smoke test)
         run: |
           fail=0
-          for scene in res://scenes/Main.tscn res://scenes/debug/InputTest.tscn; do
+          for scene in res://scenes/Main.tscn res://scenes/debug/InputTest.tscn res://scenes/debug/MovementTest.tscn; do
             echo "::group::$scene"
             timeout 120 "$GODOT" --headless --path . "$scene" --quit-after 20 2>&1 | tee boot.log
             echo "::endgroup::"
@@ -73,3 +73,8 @@ jobs:
             fi
           done
           exit $fail
+
+      - name: Gameplay self-tests (headless)
+        run: |
+          timeout 120 "$GODOT" --headless --path . res://scenes/debug/MovementTest.tscn -- --self-test 2>&1 | tee selftest.log
+          grep -q "SELFTEST PASS" selftest.log

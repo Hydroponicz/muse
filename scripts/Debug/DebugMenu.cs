@@ -327,6 +327,7 @@ public partial class DebugMenu : CanvasLayer
                  {
                      ("Main", "res://scenes/Main.tscn"),
                      ("Input test", "res://scenes/debug/InputTest.tscn"),
+                     ("Movement test", "res://scenes/debug/MovementTest.tscn"),
                  })
         {
             _ownCommands.Add(r.Register(DebugCommand.Action("Scenes", label,

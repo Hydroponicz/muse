@@ -15,8 +15,8 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
   automatic button-prompt switching (KB&M, PlayStation, Xbox, generic).
   Basic rumble. (Advanced DualSense feedback: later milestone.)
 - ✅ 1.1 Debug framework: controller-friendly debug menu + keyboard console.
-- 1.2 Third-person controller: walk, sprint, crouch, slide from sprint, fluid movement.
-- 1.3 Over-the-shoulder camera: aim zoom, shoulder swap, wall collision.
+- ✅ 1.2 Third-person controller (first pass, capsule): walk, sprint, crouch, slide from sprint, fluid movement.
+- ✅ 1.3 Over-the-shoulder camera (first pass): aim zoom, shoulder swap, wall collision.
 - 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).
   Director supplies a meshy.ai or CC0 character.
 - 1.5 Health & damage: universal death rules (head/heart/explosion = instant death,
