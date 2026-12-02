@@ -1,16 +1,16 @@
 {
-  "input": "assets/raw/soldier_tpose.glb",
+  "input": "assets/raw/soldier_tpose_rigged.glb",
   "output": "assets/characters/soldier.glb",
   "meshes": [
     {
-      "object": "Mesh_0",
-      "skinned": false,
-      "vertex_groups": 0,
+      "object": "char1",
+      "skinned": true,
+      "vertex_groups": 24,
       "before": {
-        "verts": 22788,
+        "verts": 22850,
         "faces": 31426
       },
-      "merged_vertices": 6979,
+      "merged_vertices": 7041,
       "slivers_removed": 3,
       "islands_total": 9,
       "islands_removed": 6,
@@ -21,17 +21,24 @@
       }
     }
   ],
-  "armatures": [],
-  "animations": [],
+  "armatures": [
+    {
+      "name": "Armature",
+      "bones": 24
+    }
+  ],
+  "animations": [
+    "Armature|clip0|baselayer_Armature"
+  ],
   "smoothed": {
-    "object": "Mesh_0",
+    "object": "char1",
     "vertices": 7932,
     "region": "0.83:1.0",
     "front_only": false,
     "iterations": 15,
     "strength": 0.5
   },
-  "height_before": 0.9502,
-  "scale_factor": 1.89435,
+  "height_before": 1.7,
+  "scale_factor": 1.05882,
   "height_after": 1.7974
 }
