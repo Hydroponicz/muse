@@ -101,6 +101,7 @@ public partial class MovementTestLevel : Node3D
     private float _camJitter;
     private float _lastBack, _lastBackDelta;
     private int _reversals;
+    private int _clipFrames;
     private Vector3 _lastCam;
     private Vector3 _lastPos;
 
@@ -286,12 +287,26 @@ public partial class MovementTestLevel : Node3D
                 _lastBack = _player.CameraRig.BackLength;
                 _lastBackDelta = 0;
                 _reversals = 0;
+                _clipFrames = 0;
                 break;
             case 15:
                 {
                     // Sweep the camera slowly around while standing against the wall and count
                     // how often the camera distance flips between moving in and out (= jitter).
                     _player.CameraRig.AddLook(40f * (float)GetPhysicsProcessDeltaTime(), 0);
+                    // Every frame: the lens must keep clear of the wall (no clipping).
+                    var lens = _player.CameraRig.Camera.GlobalPosition;
+                    var clearance = new PhysicsShapeQueryParameters3D
+                    {
+                        Shape = new SphereShape3D { Radius = 0.1f },
+                        Transform = new Transform3D(Basis.Identity, lens),
+                        CollisionMask = 1,
+                    };
+                    var hits = GetWorld3D().DirectSpaceState.IntersectShape(clearance, 4);
+                    if (hits.Count > 0)
+                    {
+                        _clipFrames++;
+                    }
                     var back = _player.CameraRig.BackLength;
                     var d = back - _lastBack;
                     if (Mathf.Abs(d) > 0.002f)
@@ -305,7 +320,28 @@ public partial class MovementTestLevel : Node3D
                         break;
                 }
                 Check(_reversals <= 6, $"camera doesn't jitter against the wall ({_reversals} in/out reversals over a full turn)");
-                Next();
+                Check(_clipFrames == 0, $"camera never closer than 10 cm to the wall while turning ({_clipFrames} frames too close)");
+                _clipFrames = 0;
+                _step = 30; _t = 0;
+                break;
+
+            // Fast flick (500°/s, like a quick mouse swing) along the wall: still no clipping.
+            case 30:
+                {
+                    _player.CameraRig.AddLook(500f * (float)GetPhysicsProcessDeltaTime(), 0);
+                    var clearance = new PhysicsShapeQueryParameters3D
+                    {
+                        Shape = new SphereShape3D { Radius = 0.1f },
+                        Transform = new Transform3D(Basis.Identity, _player.CameraRig.Camera.GlobalPosition),
+                        CollisionMask = 1,
+                    };
+                    if (GetWorld3D().DirectSpaceState.IntersectShape(clearance, 1).Count > 0)
+                        _clipFrames++;
+                    if (_t < 3f)
+                        break;
+                }
+                Check(_clipFrames == 0, $"no clipping during fast camera flicks along the wall ({_clipFrames} frames too close)");
+                _step = 16; _t = 0;
                 break;
 
             // Mouse look turns the camera (only checkable when the mouse can be captured).

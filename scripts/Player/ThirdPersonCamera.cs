@@ -40,7 +40,10 @@ public partial class ThirdPersonCamera : Node3D
     public Camera3D Camera => _camera;
 
     /// <summary>Radius of the camera's collision probe (keeps the lens away from walls).</summary>
-    public float ProbeRadius { get; set; } = 0.15f;
+    public float ProbeRadius { get; set; } = 0.2f;
+
+    /// <summary>The lens never gets closer than this to a surface, whatever the smoothing does.</summary>
+    public const float MinWallClearance = 0.12f;
     /// <summary>How fast the camera moves back out after an obstacle clears.</summary>
     public float ReturnSpeed { get; set; } = 5f;
     /// <summary>How fast it moves in when slightly blocked: quick, but not instant, so it doesn't jitter
@@ -58,12 +61,17 @@ public partial class ThirdPersonCamera : Node3D
     private float _backLength;
     private float _distanceSmoothed;
     private SphereShape3D _probe = null!;
+    private SphereShape3D _backProbe = null!;
+    // The second (backward) sweep uses a slightly smaller sphere so it can never start
+    // already touching a wall (a sweep ignores walls it starts inside).
+    private float BackProbeRadius => ProbeRadius - 0.03f;
 
     public override void _Ready()
     {
         TopLevel = true;
         PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
         _probe = new SphereShape3D { Radius = ProbeRadius };
+        _backProbe = new SphereShape3D { Radius = BackProbeRadius };
         _camera = new Camera3D { Name = "Camera", Fov = Fov, Current = true, Near = 0.05f, TopLevel = true };
         AddChild(_camera);
         _distanceSmoothed = Distance;
@@ -133,22 +141,29 @@ public partial class ThirdPersonCamera : Node3D
         var pivot = GlobalPosition;
         var shoulderDir = basis.X * Mathf.Sign(_sideSmoothed == 0 ? 1 : _sideSmoothed);
         var shoulderWanted = (Aiming ? AimShoulderOffset : ShoulderOffset) * Mathf.Abs(_sideSmoothed);
-        _shoulderLength = Approach(_shoulderLength, Sweep(pivot, shoulderDir, shoulderWanted), dt);
+        // The shoulder leg must always keep its full margin (it's where the second sweep starts,
+        // and a sweep that starts touching a wall ignores that wall), so it snaps in, eases out.
+        var shoulderAllowed = Sweep(pivot, shoulderDir, shoulderWanted);
+        // (A 1 cm dead zone stops contact noise from wobbling it; well within the margin.)
+        if (shoulderAllowed < _shoulderLength - 0.01f)
+            _shoulderLength = shoulderAllowed;
+        else if (shoulderAllowed > _shoulderLength + 0.01f)
+            _shoulderLength = Mathf.Lerp(_shoulderLength, shoulderAllowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
         var shoulder = pivot + shoulderDir * _shoulderLength;
 
         var back = basis.Z; // camera looks along -Z, so +Z is behind
-        _backLength = Approach(_backLength, Sweep(shoulder, back, _distanceSmoothed), dt);
+        _backLength = Approach(_backLength, Sweep(shoulder, back, _distanceSmoothed, _backProbe), dt);
         _camera.GlobalTransform = new Transform3D(basis, shoulder + back * _backLength);
     }
 
     /// <summary>Free distance along a direction before the probe sphere would touch the world.</summary>
-    private float Sweep(Vector3 from, Vector3 direction, float length)
+    private float Sweep(Vector3 from, Vector3 direction, float length, Shape3D? shape = null)
     {
         if (length <= 0.001f)
             return 0f;
         var query = new PhysicsShapeQueryParameters3D
         {
-            Shape = _probe,
+            Shape = shape ?? _probe,
             Transform = new Transform3D(Basis.Identity, from),
             Motion = direction * length,
             CollisionMask = 1,
@@ -161,15 +176,17 @@ public partial class ThirdPersonCamera : Node3D
 
     private float Approach(float current, float allowed, float dt)
     {
-        // Ignore sub-centimetre wobble in the collision result (the main source of jitter).
+        // "allowed" keeps the full probe radius from walls. Smoothing may only eat into
+        // that margin down to MinWallClearance, never past it, so the lens can't clip.
+        var hardLimit = allowed + Mathf.Max(0f, BackProbeRadius - MinWallClearance);
+        float next;
         if (Mathf.Abs(allowed - current) < 0.01f)
-            return current;
-        if (allowed > current)
-            return Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
-        // Deep intrusions (beyond the probe's safety margin) still snap immediately.
-        if (current - allowed > ProbeRadius * 0.6f)
-            return allowed;
-        return Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-PushInSpeed * dt));
+            next = current; // ignore sub-centimetre wobble (jitter)
+        else if (allowed > current)
+            next = Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
+        else
+            next = Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-PushInSpeed * dt));
+        return Mathf.Min(next, hardLimit);
     }
 
     /// <summary>Distance from the camera to a point (e.g. to hide the character when too close).</summary>
