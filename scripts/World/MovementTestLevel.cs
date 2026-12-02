@@ -66,6 +66,19 @@ public partial class MovementTestLevel : Node3D
         }
         Box(new Vector3(-6, 0.8f, 7.8f), new Vector3(3, 1.6f, 2), Block);
 
+        // High-ceiling hall (4 m) with a 2.2 m doorway and a 1.75 m beam inside:
+        // tests the camera indoors, and the duck when standing (beam) vs not (hall).
+        const float hx = -34f, hz = 0f, half = 6f, wallH = 4f, t = 0.4f;
+        Box(new Vector3(hx, wallH / 2, hz - half), new Vector3(half * 2, wallH, t), Block);          // north wall
+        Box(new Vector3(hx, wallH / 2, hz + half), new Vector3(half * 2, wallH, t), Block);          // south wall
+        Box(new Vector3(hx - half, wallH / 2, hz), new Vector3(t, wallH, half * 2), Block);          // west wall
+        // East wall with a 2.4 m wide, 2.2 m high doorway at z = 0.
+        Box(new Vector3(hx + half, wallH / 2, hz - 3.6f), new Vector3(t, wallH, 4.8f), Block);
+        Box(new Vector3(hx + half, wallH / 2, hz + 3.6f), new Vector3(t, wallH, 4.8f), Block);
+        Box(new Vector3(hx + half, 2.2f + (wallH - 2.2f) / 2, hz), new Vector3(t, wallH - 2.2f, 2.4f), Block);
+        Box(new Vector3(hx, wallH + 0.15f, hz), new Vector3(half * 2 + t, 0.3f, half * 2 + t), Block); // roof
+        Box(new Vector3(hx - 2f, 1.75f + 0.1f, hz), new Vector3(0.3f, 0.2f, half * 2 - 0.5f), Accent); // low beam
+
         // Long sprint lane markers.
         for (var z = -40; z <= 40; z += 10)
             Box(new Vector3(30, 0.05f, z), new Vector3(0.3f, 0.1f, 0.3f), Accent);
@@ -85,6 +98,8 @@ public partial class MovementTestLevel : Node3D
                      ("Teleport: stairs", new Vector3(-6, 0.05f, 2.4f)),
                      ("Teleport: long wall", new Vector3(-12, 0.05f, -17.2f)),
                      ("Teleport: cover blocks", new Vector3(0, 0.05f, -6f)),
+                     ("Teleport: high-ceiling hall", new Vector3(-30f, 0.05f, 0f)),
+                     ("Teleport: hall doorway", new Vector3(-25f, 0.05f, 0f)),
                  })
         {
             _levelCommands.Add(reg.Register(Muse.Core.Debug.DebugCommand.Action("Level", label, () =>
