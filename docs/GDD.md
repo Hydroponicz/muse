@@ -19,6 +19,10 @@ across a world map.
 
 ## 2. Pillars
 
+**Design priority order:** fun comes first; right after it come
+**consistency, attention to detail and refinement**. When two choices
+conflict, pick the more fun one, then the more consistent and polished one.
+
 1. **Protect the principal.** The core verb is keeping someone or something else alive.
 2. **Every contract is dynamic and high-stakes.** No two runs of a mission play the same.
 3. **Your company, your people.** Deep customization and attachment to soldiers who can die.
@@ -43,9 +47,18 @@ across a world map.
   **Approved**
 - **Snap-to-cover like GTA.** Movement and shooting outside of cover must
   stay fluid. **Approved**
-- **VIP death.** A headshot or an explosion (bomb, rocket) kills the VIP
-  instantly and permanently. Other wounds down the VIP, who must be
-  stabilised before bleeding out. **Approved**
+- **Universal death rules.** The same rules apply to every character in
+  the game (VIP, soldiers, the Leader, enemies, civilians):
+  - a shot to the **head or heart**, or an **explosion** (bomb, rocket),
+    kills instantly and permanently;
+  - other wounds put the character **down**, bleeding out until stabilised.
+
+  There are **no warning signs or gamey timers** before lethal threats.
+  Survival comes down to how well the player scouted and planned the
+  contract and how well they execute and keep control under stress,
+  especially when the plan falls apart. **Approved**
+- **Movement:** fluid on-foot movement including **sliding out of a
+  sprint**. **Approved**
 
 ### 3.0.1 Controls and input
 - Full support for **keyboard & mouse, PlayStation (DualSense/DualShock),
@@ -54,7 +67,8 @@ across a world map.
   player is currently using. **Approved**
 - **DualSense features** (director plays on a USB-connected PS5
   controller): rumble/haptics, and where technically possible adaptive
-  triggers and lightbar. **Approved**
+  triggers and lightbar. **Approved**; basic rumble first, advanced
+  DualSense feedback designed and refined later.
 
 ### 3.1 What makes missions dynamic
 
@@ -137,6 +151,9 @@ Mission variety comes from several systems layered together:
 ## 5. Soldiers
 
 - Recruitment and customization down to names and looks. **Approved**
+- **Skill tree** for player-controlled characters (incl. the Leader) and AI
+  teammates. Skill points come from levelling up and surviving contracts.
+  Example skills: bullet time, diving while shooting. **Approved**
 - **Stress, quirks and traits.** Soldiers gain traits and perks from what
   happens to them in combat, both when things go wrong (e.g. lasting
   trauma) and when they go right. **Approved**

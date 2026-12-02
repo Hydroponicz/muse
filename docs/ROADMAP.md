@@ -13,19 +13,20 @@ playable build merged `preview → main`.
 Order is top to bottom. Each item is one `feature/*` branch → PR into `preview`.
 - 1.0 Input foundation: action map for KB&M + gamepads, device detection,
   automatic button-prompt switching (KB&M, PlayStation, Xbox, generic).
-  Research spike: DualSense haptics / adaptive triggers / lightbar in Godot 4.7.
+  Basic rumble. (Advanced DualSense feedback: later milestone.)
 - 1.1 Debug framework: controller-friendly debug menu + keyboard console.
-- 1.2 Third-person controller: walk, sprint, crouch, fluid movement.
+- 1.2 Third-person controller: walk, sprint, crouch, slide from sprint, fluid movement.
 - 1.3 Over-the-shoulder camera: aim zoom, shoulder swap, wall collision.
 - 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).
-- 1.5 Health & damage incl. hit zones (head, torso, limbs) and explosions.
+  Director supplies a meshy.ai or CC0 character.
+- 1.5 Health & damage: universal death rules (head/heart/explosion = instant death,
+  otherwise downed + bleed-out), hit zones, explosions.
 - 1.6 Weapons v1: hitscan rifle + pistol, recoil, reload, ammo, data-driven stats,
   rumble feedback. Max Payne 3–style weight as the target.
 - 1.7 Ragdolls & hit reactions v1 (GTA IV–style target).
 - 1.8 Snap-to-cover v1 (GTA-style): enter/exit, peek, blind fire, move between cover.
 - 1.9 Grey-box street map (2–3 blocks, ~3-minute route).
-- 1.10 VIP AI + commands (Follow, Hold, Get down); headshot/explosion = instant
-  death, other wounds = downed and bleeding out until stabilised.
+- 1.10 VIP AI + commands (Follow, Hold, Get down); stabilising a downed VIP.
 - 1.11 Enemy AI v1: advance, cover, shoot, target the VIP.
 - 1.12 Mission flow: hand-placed ambushes, win/lose, retry.
 - 1.13 Minimal UI: crosshair, ammo, health, VIP state, objective, prompts.
@@ -50,6 +51,7 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
 ## M4 — Company layer v1
 - Roster: recruit, name, customize looks, stats, injuries, death
 - Traits, quirks and stress earned from combat (good and bad outcomes)
+- Skill tree (player characters + AI teammates): bullet time, shoot-dive, …
 - The Leader: playable in the field, early game built around deploying them
 - Permadeath mode, incl. Leader-death game over variant
 - Reputation v1
@@ -68,6 +70,7 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
 - **Exit test:** meaningful choices between missions
 
 ## M6 — Content & polish
+- Advanced DualSense feedback (adaptive triggers, lightbar, haptics)
 - meshy.ai asset pass (characters, vehicles, props), animation, audio, UI
 - More maps, contract types, enemy factions
 - Balancing, performance, first external playtest
