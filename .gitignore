@@ -18,3 +18,6 @@ TestResults/
 # OS
 .DS_Store
 Thumbs.db
+
+# Asset pipeline outputs (regenerate with tools/blender/process.sh)
+assets/**/previews/

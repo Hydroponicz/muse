@@ -1,0 +1,47 @@
+# Asset pipeline (meshy.ai → Blender cleanup → Godot)
+
+```
+meshy.ai ──GLB──▶ assets/raw/ ──tools/blender/process.sh──▶ assets/<type>/ ──▶ Godot
+                  (untouched original)                       (clean, game-ready)
+```
+
+## 1. Generate (director)
+- Characters: front-view T-pose, fitted clothing, **no gear** (gear is separate
+  models attached in-game), empty open hands. See prompt notes in chat / below.
+- Gear and props: one object per generation, "standalone object, no person".
+- Rig humanoids in meshy (Animate → humanoid, T-pose, markers centred in joints).
+- Export **GLB** (skeleton + skin + embedded textures). Rigged + textured is fine.
+
+## 2. Hand off
+Attach the GLB in chat, or upload to `assets/raw/` on `preview`
+(GitHub → Add file → Upload files; web upload limit 25 MB).
+Originals in `assets/raw/` are never edited (Godot ignores that folder).
+
+## 3. Clean (Claude, or anyone with Blender 4.x)
+```bash
+tools/blender/process.sh assets/raw/soldier.glb assets/characters/soldier.glb --height 1.8
+```
+- Merges duplicate vertices, removes degenerate faces, **needle-thin sliver
+  triangles** (e.g. spikes), **tiny floating fragments**, loose geometry;
+  fixes normals; smooth shading; optional height; feet on the ground, centred.
+- **Never remeshes or decimates**, so skin weights, bones, UVs and textures are
+  preserved: a model rigged in meshy does **not** need re-rigging after cleanup.
+- Writes `<name>.report.json` (what changed) and before/after preview renders
+  (clay + textured, front / side / 3/4 / head) to `previews/` next to the output.
+- Thresholds are options (`--sliver-thinness`, `--island-max-faces`, …); see the
+  header of `tools/blender/clean_model.py`.
+
+What it does **not** fix: badly shaped areas (e.g. a melted face) and texture
+artefacts painted into the colour map. Those need re-generation/re-texturing in
+meshy or manual sculpt/paint work in Blender; for placeholders we accept them.
+
+## 4. Import in Godot
+Cleaned GLBs in `assets/` import automatically. Character setup (skeleton
+retarget to Godot's humanoid profile, collision, ragdoll bones) is done per
+asset type when it is first used (M1 task 1.4 for characters).
+
+## Tooling
+- Blender 4.x (free, blender.org). Headless use needs no UI; preview renders need
+  a display (the script uses `xvfb-run` automatically on headless Linux).
+- Self-test: `tools/blender/tests/run_tests.sh` builds a broken rigged model,
+  cleans it, and checks the spike/fragment are gone and the rig survived.

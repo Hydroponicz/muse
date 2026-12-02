@@ -14,7 +14,8 @@ specializes in bodyguarding and VIP escort — on foot and in vehicles.
 | `scenes/`, `scripts/` | Godot scenes and node scripts (engine-facing code) |
 | `core/Muse.Core/` | Engine-independent game logic (mission gen, economy, roster, research). Unit-testable without Godot. |
 | `tests/Muse.Core.Tests/` | xUnit tests for `Muse.Core` |
-| `assets/` | Models, textures, audio |
+| `assets/` | Game-ready models, textures, audio (`assets/raw/` = untouched originals) |
+| `tools/blender/` | Model cleanup pipeline (Blender scripts) |
 | `docs/` | Design doc, roadmap, workflow |
 
 ## Getting started
@@ -43,4 +44,5 @@ Dev command-line options (after `--`): `--screenshot=out.png` saves a screenshot
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
 for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the production plan,
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is structured.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is structured,
+[docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for getting models into the game.
