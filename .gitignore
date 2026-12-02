@@ -1,0 +1,20 @@
+# Godot
+.godot/
+/android/
+*.translation
+export_presets.cfg.bak
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+
+# Builds
+/build/
+
+# OS
+.DS_Store
+Thumbs.db

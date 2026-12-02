@@ -1,0 +1,68 @@
+name: CI
+
+# Runs on every feature branch push and on every PR into preview or main.
+# main must stay green: protect it so merges require this workflow to pass.
+on:
+  push:
+    branches: [main, preview, "feature/**", "claude/**"]
+  pull_request:
+    branches: [main, preview]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.2
+  DOTNET_VERSION: 8.0.x
+
+jobs:
+  core-tests:
+    name: Core logic tests (xUnit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Test
+        run: dotnet test tests/Muse.Core.Tests --logger "console;verbosity=normal"
+
+  godot-build:
+    name: Godot ${{ env.GODOT_VERSION }} build + headless boot
+    runs-on: ubuntu-latest
+    needs: core-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-mono-linux
+
+      - name: Download Godot (.NET)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip"
+          unzip -q godot.zip -d ~/godot
+
+      - name: Locate Godot binary
+        run: |
+          GODOT=$(find ~/godot -name "Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" -type f)
+          chmod +x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+
+      - name: Build C# solution
+        run: dotnet build Muse.csproj -warnaserror:CS8602,CS8618
+
+      - name: Import project (headless)
+        run: timeout 300 "$GODOT" --headless --path . --import
+
+      - name: Boot main scene (headless smoke test)
+        run: |
+          timeout 120 "$GODOT" --headless --path . --quit-after 10 2>&1 | tee boot.log
+          grep -q "Muse booted" boot.log
+          if grep -E "SCRIPT ERROR|ERROR:" boot.log; then echo "Errors during boot"; exit 1; fi

@@ -1,0 +1,27 @@
+# Muse (working title)
+
+Third-person roguelike shooter about running a private military company that
+specializes in bodyguarding and VIP escort — on foot and in vehicles.
+
+- Engine: **Godot 4.7.2 (.NET / C#)**, .NET 8 SDK
+- Art: placeholder models from meshy.ai (`assets/models/`)
+
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `project.godot`, `Muse.csproj` | Godot project + C# game assembly |
+| `scenes/`, `scripts/` | Godot scenes and node scripts (engine-facing code) |
+| `core/Muse.Core/` | Engine-independent game logic (mission gen, economy, roster, research). Unit-testable without Godot. |
+| `tests/Muse.Core.Tests/` | xUnit tests for `Muse.Core` |
+| `assets/` | Models, textures, audio |
+| `docs/` | Design doc, roadmap, workflow |
+
+## Getting started
+
+1. Install the .NET 8 SDK and Godot 4.7.2 **.NET** edition.
+2. Open `project.godot` in Godot, press **Build**, then **Play**.
+3. Run logic tests: `dotnet test tests/Muse.Core.Tests`
+
+See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
+for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the production plan.

@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Muse</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Engine-independent game logic lives in core/ and is compiled as its own library. -->
+    <Compile Remove="core/**" />
+    <Compile Remove="tests/**" />
+    <ProjectReference Include="core/Muse.Core/Muse.Core.csproj" />
+  </ItemGroup>
+</Project>
