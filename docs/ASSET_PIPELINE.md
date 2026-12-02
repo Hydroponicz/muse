@@ -31,7 +31,17 @@ tools/blender/process.sh assets/raw/soldier.glb assets/characters/soldier.glb --
 - Thresholds are options (`--sliver-thinness`, `--island-max-faces`, …); see the
   header of `tools/blender/clean_model.py`.
 
-What it does **not** fix: badly shaped areas (e.g. a melted face) and texture
+Each cleaned asset keeps a **recipe script** next to it (e.g.
+`assets/characters/soldier.clean.sh`) with the exact options used, so it can be
+re-run any time.
+
+**Lumpy faces / creased shading** (common in generated characters):
+`--merge-distance 0.00002 --rebuild-normals --smooth-region 0.83:1.0 --smooth-iterations 15`
+welds the texture-seam splits, rebuilds smooth normals and gently smooths the
+head without moving the texture. Check the clay previews; reduce iterations if
+detail is lost.
+
+What it does **not** fix: badly *designed* shapes and texture
 artefacts painted into the colour map. Those need re-generation/re-texturing in
 meshy or manual sculpt/paint work in Blender; for placeholders we accept them.
 

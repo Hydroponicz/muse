@@ -15,6 +15,7 @@ previews="$(dirname "$out")/previews"
 
 blender -b -P "$here/clean_model.py" -- --input "$in" --output "$out" "$@" 2>&1 \
   | grep -E "CLEAN_MODEL_REPORT|Error|Traceback" | sed 's/^CLEAN_MODEL_REPORT /report: /'
+mkdir -p "$previews" && touch "$previews/.gdignore"  # Godot: do not import previews
 for stage in before after; do
   src="$in"; [ "$stage" = after ] && src="$out"
   "${render[@]}" -b -P "$here/render_preview.py" -- --input "$src" --out-dir "$previews" --prefix "${name}_${stage}_clay" --clay >/dev/null 2>&1
