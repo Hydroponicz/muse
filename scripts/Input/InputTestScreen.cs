@@ -112,7 +112,7 @@ public partial class InputTestScreen : Control
         }
         else if (e.IsActionPressed(GameActions.Interact))
         {
-            InputDevices.Instance.Rumble(0.8f, 0.3f, 0.15f);
+            InputDevices.Instance.Rumble(0.8f, 0.3f, 0.15f, evenOnKeyboard: true);
         }
     }
 

@@ -50,6 +50,18 @@ public sealed class MovementModel
 
     public float Speed => Velocity.Length();
 
+    /// <summary>Below this speed (m/s) the character counts as standing still.</summary>
+    public const float StillSpeed = 0.15f;
+
+    /// <summary>Human-readable state for debug display.</summary>
+    public string StateLabel => Stance switch
+    {
+        Stance.Sliding => "Sliding",
+        Stance.Crouching => Speed > StillSpeed ? "Crouch walking" : "Crouching",
+        _ when IsSprinting => "Sprinting",
+        _ => Speed > StillSpeed ? "Walking" : "Standing",
+    };
+
     /// <summary>Velocity changed externally (e.g. ran into a wall); keep the model in sync.</summary>
     public void SyncVelocity(Vector2 velocity) => Velocity = velocity;
 
@@ -140,13 +152,15 @@ public sealed class MovementModel
 
     private float TargetSpeed(float magnitude, bool aiming)
     {
+        // Smooth curve from tilt to speed: precise at small tilts, no sudden steps.
+        var curve = MathF.Pow(magnitude, Settings.AnalogExponent);
         float speed;
         if (Stance == Stance.Crouching)
-            speed = Settings.CrouchSpeed;
+            speed = Settings.CrouchSpeed * curve;
         else if (IsSprinting)
             speed = Settings.SprintSpeed;
         else
-            speed = magnitude < Settings.WalkThreshold ? Settings.WalkSpeed : Settings.RunSpeed;
+            speed = Settings.RunSpeed * curve;
         if (aiming)
             speed = Math.Min(speed, Settings.RunSpeed) * Settings.AimSpeedMultiplier;
         return speed;

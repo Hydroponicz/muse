@@ -30,11 +30,32 @@ public class MovementModelTests
     }
 
     [Fact]
-    public void LightTiltWalks()
+    public void SpeedRisesSmoothlyWithTilt()
+    {
+        var previous = 0f;
+        for (var tilt = 0.1f; tilt <= 1.001f; tilt += 0.05f)
+        {
+            var m = new MovementModel(new MovementSettings());
+            Run(m, Forward(tilt), 1.5f);
+            Assert.True(m.Speed > previous, $"speed not increasing at tilt {tilt}");
+            // No big jumps between neighbouring tilts.
+            Assert.True(m.Speed - previous < 0.45f, $"jump of {m.Speed - previous:0.00} m/s at tilt {tilt}");
+            previous = m.Speed;
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, false, "Standing")]
+    [InlineData(0.5f, false, "Walking")]
+    [InlineData(1f, false, "Walking")]
+    [InlineData(1f, true, "Sprinting")]
+    public void StateLabels(float tilt, bool sprint, string expected)
     {
         var m = new MovementModel(new MovementSettings());
-        Run(m, Forward(0.4f), 1f);
-        Assert.Equal(m.Settings.WalkSpeed, m.Speed, 2);
+        var input = Forward(tilt);
+        input.SprintHeld = sprint;
+        Run(m, input, 1.5f);
+        Assert.Equal(expected, m.StateLabel);
     }
 
     [Fact]

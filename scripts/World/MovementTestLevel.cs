@@ -45,10 +45,10 @@ public partial class MovementTestLevel : Node3D
         Box(new Vector3(-12, 1.5f, -16), new Vector3(10, 3, 0.6f), Block);
         Box(new Vector3(6, 1.5f, -14), new Vector3(0.6f, 3, 8), Block);
 
-        // Low tunnel: 1.3 m ceiling, forces crouch/slide.
-        Box(new Vector3(14, 0.65f + 1.3f, 0), new Vector3(3, 0.3f, 10), Accent);
-        Box(new Vector3(12.35f, 0.9f, 0), new Vector3(0.3f, 1.8f, 10), Block);
-        Box(new Vector3(15.65f, 0.9f, 0), new Vector3(0.3f, 1.8f, 10), Block);
+        // Low tunnel: 1.3 m ceiling (standing needs 1.8 m), forces crouch/slide.
+        Box(new Vector3(14, 1.3f + 0.15f, 0), new Vector3(3, 0.3f, 10), Accent);
+        Box(new Vector3(12.35f, 0.65f, 0), new Vector3(0.3f, 1.3f, 10), Block);
+        Box(new Vector3(15.65f, 0.65f, 0), new Vector3(0.3f, 1.3f, 10), Block);
 
         // Ramp and stairs.
         var ramp = Box(new Vector3(-14, 1f, 6), new Vector3(4, 0.3f, 10), Block);
@@ -71,14 +71,31 @@ public partial class MovementTestLevel : Node3D
         _selfTest = OS.GetCmdlineUserArgs().Contains("--self-test");
     }
 
-    // ---- Automated movement check (CI): "-- --self-test" ----
-    // Presses real input actions and checks the character responds: run,
-    // sprint, slide, then crouch. Prints SELFTEST PASS/FAIL and quits.
+    // ---- Automated movement checks (CI): "-- --self-test" ----
+    // Drives the real input actions and checks the character responds.
+    // Prints SELFTEST PASS/FAIL and quits with exit code 0/1.
     private PlayerCharacter _player = null!;
     private bool _selfTest;
     private float _t;
     private int _step;
+    private float _maxY;
     private readonly System.Collections.Generic.List<string> _failures = new();
+
+    private void Teleport(Vector3 position)
+    {
+        _player.GlobalPosition = position;
+        _player.Velocity = Vector3.Zero;
+        _player.Movement.SyncVelocity(System.Numerics.Vector2.Zero);
+        _player.ResetPhysicsInterpolation();
+    }
+
+    private void ReleaseAll()
+    {
+        foreach (var a in new[] { GameActions.MoveForward, GameActions.MoveBack, GameActions.Sprint, GameActions.Crouch })
+            Input.ActionRelease(a);
+    }
+
+    private void Next() { _step++; _t = 0; }
 
     public override void _PhysicsProcess(double delta)
     {
@@ -86,35 +103,110 @@ public partial class MovementTestLevel : Node3D
             return;
         _t += (float)delta;
         var m = _player.Movement;
+        var pos = _player.GlobalPosition;
         switch (_step)
         {
+            // Run → sprint → slide → crouch
             case 0:
                 Input.ActionPress(GameActions.MoveForward);
-                _step++; _t = 0;
+                Next();
                 break;
             case 1 when _t > 1.0f:
                 Check(m.Speed > m.Settings.RunSpeed * 0.9f, $"run speed {m.Speed:0.00}");
+                Check(m.StateLabel == "Walking", $"label while moving = {m.StateLabel}");
                 Input.ActionPress(GameActions.Sprint);
-                _step++; _t = 0;
+                Next();
                 break;
             case 2 when _t > 1.0f:
                 Check(m.IsSprinting && m.Speed > m.Settings.SprintSpeed * 0.9f, $"sprint speed {m.Speed:0.00}");
+                Check(m.StateLabel == "Sprinting", $"label while sprinting = {m.StateLabel}");
                 Input.ActionPress(GameActions.Crouch);
-                _step++; _t = 0;
+                Next();
                 break;
             case 3 when _t > 0.05f:
                 Input.ActionRelease(GameActions.Crouch);
                 Check(m.Stance == Muse.Core.Movement.Stance.Sliding, $"slide stance {m.Stance}");
                 Input.ActionRelease(GameActions.Sprint);
-                _step++; _t = 0;
+                Next();
                 break;
             case 4 when _t > 1.5f:
                 Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"crouch after slide {m.Stance}");
-                Check(_player.GlobalPosition.Z < -5f, $"moved forward to z={_player.GlobalPosition.Z:0.0}");
-                Input.ActionRelease(GameActions.MoveForward);
+                Check(pos.Z < -5f, $"moved forward to z={pos.Z:0.0}");
+                ReleaseAll();
+                Input.ActionPress(GameActions.Crouch); // stand back up
+                Next();
+                break;
+
+            // Stairs: walk up 8 x 0.2 m steps onto a 1.6 m platform.
+            case 5 when _t > 0.1f:
+                Input.ActionRelease(GameActions.Crouch);
+                Teleport(new Vector3(-6, 0.05f, 2.4f));
+                Input.ActionPress(GameActions.MoveBack); // camera faces -Z, stairs rise toward +Z
+                _maxY = 0;
+                Next();
+                break;
+            case 6:
+                _maxY = Mathf.Max(_maxY, pos.Y);
+                if (_t < 2.0f)
+                    break;
+                Check(_maxY > 1.5f, $"climbed stairs to y={_maxY:0.00}");
+                ReleaseAll();
+                Next();
+                break;
+
+            // Tunnel: 1.3 m ceiling; must not be able to stand inside.
+            case 7 when _t > 0.2f:
+                Teleport(new Vector3(14, 0.05f, 7.5f));
+                Input.ActionPress(GameActions.Crouch);
+                Next();
+                break;
+            case 8 when _t > 0.05f:
+                Input.ActionRelease(GameActions.Crouch);
+                Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"crouched before tunnel {m.Stance}");
+                Input.ActionPress(GameActions.MoveForward);
+                Next();
+                break;
+            case 9 when pos.Z < 0.5f || _t > 8f:
+                Check(pos.Z < 0.5f, $"crouch-walked into tunnel z={pos.Z:0.0}");
+                Input.ActionPress(GameActions.Crouch); // try to stand up inside
+                Next();
+                break;
+            case 10 when _t > 0.1f:
+                Input.ActionRelease(GameActions.Crouch);
+                Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"cannot stand inside tunnel {m.Stance}");
+                Check(pos.Y < 0.2f, $"not lifted onto/into roof y={pos.Y:0.00}");
+                Next();
+                break;
+            case 11 when pos.Z < -6.5f || _t > 8f:
+                Input.ActionPress(GameActions.Crouch); // stand once out
+                Next();
+                break;
+            case 12 when _t > 0.1f:
+                Check(m.Stance == Muse.Core.Movement.Stance.Standing, $"stands after leaving tunnel {m.Stance}");
+                ReleaseAll();
+                Next();
+                break;
+
+            // Mouse look turns the camera (only checkable when the mouse can be captured).
+            case 13:
+                if (Input.MouseMode == Input.MouseModeEnum.Captured)
+                {
+                    var before = _player.CameraRig.Yaw;
+                    Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(100, 0) });
+                    Input.FlushBufferedEvents();
+                    Check(Mathf.Abs(_player.CameraRig.Yaw - before) > 1f, $"mouse look yaw {before:0.0} -> {_player.CameraRig.Yaw:0.0}");
+                }
+                else
+                {
+                    GD.Print("[SelfTest] skip mouse look (mouse can't be captured on this display server)");
+                }
+                Next();
+                break;
+
+            case 14:
                 GD.Print(_failures.Count == 0 ? "SELFTEST PASS" : "SELFTEST FAIL: " + string.Join("; ", _failures));
                 GetTree().Quit(_failures.Count == 0 ? 0 : 1);
-                _step++;
+                Next();
                 break;
         }
     }
@@ -165,6 +257,7 @@ public partial class MovementTestLevel : Node3D
             Size = new Vector2(4, 4),
             AnchorLeft = 0.5f, AnchorTop = 0.5f, AnchorRight = 0.5f, AnchorBottom = 0.5f,
             OffsetLeft = -2, OffsetTop = -2, OffsetRight = 2, OffsetBottom = 2,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         hud.AddChild(dot);
 
@@ -172,6 +265,7 @@ public partial class MovementTestLevel : Node3D
         {
             AnchorTop = 1, AnchorBottom = 1,
             OffsetLeft = 20, OffsetTop = -230, OffsetBottom = -20, OffsetRight = 420,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         hud.AddChild(help);
         foreach (var (action, text) in new[]

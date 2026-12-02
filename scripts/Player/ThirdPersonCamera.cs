@@ -89,14 +89,22 @@ public partial class ThirdPersonCamera : Node3D
         }
     }
 
-    public override void _UnhandledInput(InputEvent e)
+    public float ShoulderSwapSharpness { get; set; } = 6f;
+
+    // _Input, not _UnhandledInput: with the cursor captured at screen centre,
+    // any UI under it (e.g. the crosshair) would otherwise swallow mouse motion.
+    public override void _Input(InputEvent e)
     {
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             var sens = MouseSensitivity * (Aiming ? 0.7f : 1f);
             Rotate(-motion.Relative.X * sens, -motion.Relative.Y * sens * (InvertY ? -1 : 1));
         }
-        else if (e.IsActionPressed(GameActions.SwapShoulder))
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e.IsActionPressed(GameActions.SwapShoulder))
         {
             _side = -_side;
         }
@@ -127,7 +135,7 @@ public partial class ThirdPersonCamera : Node3D
         _pitchPivot.Rotation = new Vector3(Mathf.DegToRad(Pitch), 0, 0);
 
         var t = 1f - Mathf.Exp(-ZoomSpeed * dt);
-        _sideSmoothed = Mathf.Lerp(_sideSmoothed, _side, 1f - Mathf.Exp(-12f * dt));
+        _sideSmoothed = Mathf.Lerp(_sideSmoothed, _side, 1f - Mathf.Exp(-ShoulderSwapSharpness * dt));
         var shoulder = Aiming ? AimShoulderOffset : ShoulderOffset;
         // Negative length isn't allowed, so flip the arm's direction for the left shoulder.
         _shoulderArm.RotationDegrees = new Vector3(0, _sideSmoothed >= 0 ? 90 : -90, 0);
@@ -136,6 +144,9 @@ public partial class ThirdPersonCamera : Node3D
         _backArm.SpringLength = Mathf.Lerp(_backArm.SpringLength, Aiming ? AimDistance : Distance, t);
         _camera.Fov = Mathf.Lerp(_camera.Fov, Aiming ? AimFov : Fov, t);
     }
+
+    /// <summary>Distance from the camera to a point (e.g. to hide the character when too close).</summary>
+    public float DistanceTo(Vector3 point) => _camera.GlobalPosition.DistanceTo(point);
 
     /// <summary>Point in the world under the screen centre (for aiming), up to maxDistance.</summary>
     public Vector3 AimPoint(float maxDistance = 200f, uint mask = 1)

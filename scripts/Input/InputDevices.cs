@@ -50,7 +50,7 @@ public partial class InputDevices : Node
         _debugCommands.Add(r.Register(DebugCommand.Slider("Input", "Rumble strength",
             () => RumbleStrength, v => RumbleStrength = v, 0f, 1f, 0.05f)));
         _debugCommands.Add(r.Register(DebugCommand.Action("Input", "Test rumble",
-            () => Rumble(0.6f, 1f, 0.4f), "Short rumble on the active gamepad")));
+            () => Rumble(0.6f, 1f, 0.4f, evenOnKeyboard: true), "Short rumble on the last-used gamepad")));
         _debugCommands.Add(r.Register(DebugCommand.Action("Input", "List gamepads", () =>
         {
             foreach (var (id, name, family) in ConnectedPads())
@@ -76,7 +76,7 @@ public partial class InputDevices : Node
                 _tracker.ReportKeyOrMouseButton();
                 break;
             case InputEventMouseMotion motion:
-                _tracker.ReportMouseMotion(motion.Relative.Length());
+                _tracker.ReportMouseMotion(motion.Relative.Length(), Time.GetTicksMsec() / 1000.0);
                 break;
             case InputEventJoypadButton { Pressed: true } button:
                 _tracker.ReportPadButton(FamilyOf(button.Device), button.Device);
@@ -119,12 +119,22 @@ public partial class InputDevices : Node
         return null;
     }
 
-    /// <summary>Rumble the active gamepad. weak = high-frequency motor, strong = low-frequency motor.</summary>
-    public void Rumble(float weak, float strong, float seconds)
+    /// <summary>
+    /// Rumble the gamepad. weak = high-frequency motor, strong = low-frequency motor.
+    /// Gameplay rumble only plays while the player is on a gamepad; <paramref name="evenOnKeyboard"/>
+    /// (debug test) uses the last-used or first connected pad regardless.
+    /// </summary>
+    public void Rumble(float weak, float strong, float seconds, bool evenOnKeyboard = false)
     {
-        if (!RumbleEnabled || !ActiveFamily.IsGamepad() || ActiveDeviceId < 0)
+        if (!RumbleEnabled || (!ActiveFamily.IsGamepad() && !evenOnKeyboard))
             return;
-        Input.StartJoyVibration(ActiveDeviceId,
+        var device = ActiveFamily.IsGamepad() ? ActiveDeviceId : _tracker.LastPadDeviceId;
+        var connected = Input.GetConnectedJoypads();
+        if (device < 0 || !connected.Contains(device))
+            device = connected.Count > 0 ? connected[0] : -1;
+        if (device < 0)
+            return;
+        Input.StartJoyVibration(device,
             Mathf.Clamp(weak * RumbleStrength, 0f, 1f),
             Mathf.Clamp(strong * RumbleStrength, 0f, 1f),
             seconds);
@@ -204,6 +214,10 @@ public partial class InputDevices : Node
 
     private static void RegisterDefaultBindings()
     {
+        // Menus: Godot's built-in ui_* actions don't press/cancel with gamepad face buttons by default.
+        AddPadButtonIfMissing("ui_accept", JoyButton.A);   // Cross / A
+        AddPadButtonIfMissing("ui_cancel", JoyButton.B);   // Circle / B
+
         foreach (var action in DefaultBindings.All)
         {
             if (InputMap.HasAction(action.Name))
@@ -230,6 +244,16 @@ public partial class InputDevices : Node
         PadAxisBinding a => new InputEventJoypadMotion { Axis = (JoyAxis)(int)a.Axis, AxisValue = a.Direction, Device = -1 },
         _ => throw new System.ArgumentException($"Unknown binding {binding}"),
     };
+
+    private static void AddPadButtonIfMissing(string action, JoyButton button)
+    {
+        if (!InputMap.HasAction(action))
+            return;
+        foreach (var ev in InputMap.ActionGetEvents(action))
+            if (ev is InputEventJoypadButton b && b.ButtonIndex == button)
+                return;
+        InputMap.ActionAddEvent(action, new InputEventJoypadButton { ButtonIndex = button, Device = -1 });
+    }
 
     private static Key ParseKey(string name)
     {

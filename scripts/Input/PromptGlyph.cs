@@ -28,6 +28,7 @@ public partial class PromptGlyph : Control
 
     public override void _Ready()
     {
+        MouseFilter = MouseFilterEnum.Ignore;
         if (InputDevices.Instance != null)
             InputDevices.Instance.ActiveDeviceChanged += _ => Refresh();
         Refresh();

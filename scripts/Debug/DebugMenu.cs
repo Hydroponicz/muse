@@ -52,6 +52,14 @@ public partial class DebugMenu : CanvasLayer
         // Dev: "-- --open-debug-menu" opens the menu on start (screenshots, quick testing).
         if (OS.GetCmdlineUserArgs().Contains("--open-debug-menu"))
             Callable.From(Open).CallDeferred();
+        // Dev: "-- --debug-cmd='player.show_aim_laser on'" runs console commands once the scene is ready.
+        var startupCommands = OS.GetCmdlineUserArgs().Where(a => a.StartsWith("--debug-cmd=")).Select(a => a["--debug-cmd=".Length..]).ToList();
+        if (startupCommands.Count > 0)
+            GetTree().CreateTimer(0.2, processAlways: true).Timeout += () =>
+            {
+                foreach (var command in startupCommands)
+                    Log($"> {command}\n{DebugCommands.Registry.Execute(command)}");
+            };
     }
 
     public override void _ExitTree()

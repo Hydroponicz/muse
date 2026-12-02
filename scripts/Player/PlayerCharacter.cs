@@ -24,13 +24,19 @@ public partial class PlayerCharacter : CharacterBody3D
     public MovementModel Movement { get; } = new(new MovementSettings());
     public ThirdPersonCamera CameraRig { get; private set; } = null!;
     public float TurnSpeed { get; set; } = 12f; // rad/s toward movement direction
+    public float StepHeight { get; set; } = 0.35f; // tallest step climbed without jumping (stairs, kerbs)
+    public float HideWhenCameraCloserThan { get; set; } = 0.75f;
     public bool ShowDebug { get; set; }
+    public bool ShowAimLaser { get; set; }
 
     private CollisionShape3D _collision = null!;
     private CapsuleShape3D _capsule = null!;
     private Node3D _visual = null!;
     private ShapeCast3D _headroom = null!;
     private Label3D _debugLabel = null!;
+    private MeshInstance3D _laser = null!;
+    private MeshInstance3D _laserDot = null!;
+    private float _visualStepOffset;
     private Vector3 _spawn;
     private readonly List<IDisposable> _debugCommands = new();
     private float _gravity;
@@ -67,11 +73,12 @@ public partial class PlayerCharacter : CharacterBody3D
         _visual.AddChild(nose);
 
         // Is there room to stand up?
+        // Sweeps a sphere from the crouched head to where the standing head would be.
         _headroom = new ShapeCast3D
         {
             Shape = new SphereShape3D { Radius = Radius * 0.9f },
             Position = Vector3.Up * (CrouchHeight - Radius),
-            TargetPosition = Vector3.Up * (StandingHeight - CrouchHeight),
+            TargetPosition = Vector3.Up * (StandingHeight - CrouchHeight + 0.05f),
             CollisionMask = 1,
             Enabled = true,
         };
@@ -90,6 +97,18 @@ public partial class PlayerCharacter : CharacterBody3D
 
         CameraRig = new ThirdPersonCamera { Name = "CameraRig", Target = this };
         AddChild(CameraRig);
+
+        // Debug aim laser (purple line from the chest to whatever is under the crosshair).
+        var laserMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.75f, 0.2f, 1f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            NoDepthTest = true,
+        };
+        _laser = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.025f, 0.025f, 1f) }, MaterialOverride = laserMaterial, TopLevel = true, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_laser);
+        _laserDot = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f }, MaterialOverride = laserMaterial, TopLevel = true, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_laserDot);
 
         Input.MouseMode = Input.MouseModeEnum.Captured;
         RegisterDebugCommands();
@@ -141,6 +160,7 @@ public partial class PlayerCharacter : CharacterBody3D
         var v = Movement.Velocity;
         var vertical = IsOnFloor() ? 0f : Velocity.Y - _gravity * dt;
         Velocity = new Vector3(v.X, vertical, v.Y);
+        TryStepUp(dt);
         MoveAndSlide();
 
         UpdateStanceShape(dt);
@@ -150,7 +170,95 @@ public partial class PlayerCharacter : CharacterBody3D
         CameraRig.Crouched = Movement.Stance != Stance.Standing;
 
         if (_debugLabel.Visible = ShowDebug)
-            _debugLabel.Text = $"{Movement.Stance}{(Movement.IsSprinting ? " · Sprint" : "")}{(aiming ? " · Aim" : "")}\n{Movement.Speed:0.0} m/s";
+            _debugLabel.Text = $"{Movement.StateLabel}{(aiming ? " · Aiming" : "")}\n{Movement.Speed:0.0} m/s";
+    }
+
+    public override void _Process(double delta)
+    {
+        var dt = (float)delta;
+
+        // Smooth out the instant lift from climbing a step.
+        _visualStepOffset = Mathf.Lerp(_visualStepOffset, 0f, 1f - Mathf.Exp(-18f * dt));
+        _visual.Position = new Vector3(0, _visualStepOffset, 0);
+
+        // Hide the character (keep its shadow) when the camera is pushed into it, e.g. backing into a wall.
+        var chest = GlobalPosition + Vector3.Up * (_capsule.Height * 0.6f);
+        var hidden = CameraRig.DistanceTo(chest) < HideWhenCameraCloserThan;
+        SetCastShadowOnly(_visual, hidden);
+
+        UpdateAimLaser();
+    }
+
+    /// <summary>
+    /// Climb steps up to <see cref="StepHeight"/>: if blocked by something wall-like,
+    /// test whether there's room above it and a floor on top, and if so lift onto it.
+    /// </summary>
+    private void TryStepUp(float dt)
+    {
+        if (!IsOnFloor())
+            return;
+        var horizontal = new Vector3(Velocity.X, 0, Velocity.Z);
+        if (horizontal.LengthSquared() < 0.01f)
+            return;
+        var motion = horizontal * dt;
+        var start = GlobalTransform;
+
+        var blocked = new KinematicCollision3D();
+        if (!TestMove(start, motion, blocked) || blocked.GetNormal().Y > 0.7f)
+            return; // not blocked, or it's a walkable slope
+
+        var raised = start;
+        var up = new KinematicCollision3D();
+        raised.Origin += TestMove(start, Vector3.Up * StepHeight, up) ? up.GetTravel() : Vector3.Up * StepHeight;
+
+        // Probe a short way forward (not so far that we hit the *next* step's riser).
+        var probe = horizontal.Normalized() * Mathf.Max(motion.Length(), 0.12f);
+        if (TestMove(raised, probe))
+            return; // something taller than a step
+
+        var over = raised;
+        over.Origin += probe;
+        var down = new KinematicCollision3D();
+        // The capsule's rounded bottom may land on the step's edge, so accept any upward-facing contact.
+        if (!TestMove(over, Vector3.Down * (StepHeight + 0.05f), down) || down.GetNormal().Y < 0.3f)
+            return; // nothing to stand on
+
+        var rise = over.Origin.Y + down.GetTravel().Y - start.Origin.Y;
+        if (rise <= 0.01f || rise > StepHeight + 0.01f)
+            return;
+        GlobalPosition += Vector3.Up * rise;
+        _visualStepOffset -= rise;
+    }
+
+    private void UpdateAimLaser()
+    {
+        _laser.Visible = _laserDot.Visible = ShowAimLaser;
+        if (!ShowAimLaser)
+            return;
+        var from = GlobalPosition + Vector3.Up * (_capsule.Height * 0.78f);
+        var to = CameraRig.AimPoint(200f, 1);
+        // Unit box stretched from the chest to the hit point.
+        var length = from.DistanceTo(to);
+        if (length > 0.01f)
+        {
+            var basis = Basis.LookingAt(to - from, Vector3.Up);
+            basis.Z *= length; // stretch along the beam's own axis
+            _laser.GlobalTransform = new Transform3D(basis, (from + to) / 2f);
+        }
+        _laserDot.GlobalPosition = to;
+        // Keep the dot readable at any distance.
+        var dotScale = Mathf.Max(1f, CameraRig.DistanceTo(to) * 0.04f);
+        _laserDot.Scale = Vector3.One * dotScale;
+    }
+
+    private static void SetCastShadowOnly(Node node, bool shadowOnly)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is GeometryInstance3D g)
+                g.CastShadow = shadowOnly ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly : GeometryInstance3D.ShadowCastingSetting.On;
+            SetCastShadowOnly(child, shadowOnly);
+        }
     }
 
     private void UpdateStanceShape(float dt)
@@ -184,10 +292,13 @@ public partial class PlayerCharacter : CharacterBody3D
         void Add(DebugCommand c) => _debugCommands.Add(r.Register(c));
 
         Add(DebugCommand.Toggle("Player", "Show movement state", () => ShowDebug, v => ShowDebug = v, "Stance and speed above the player"));
+        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
+        Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
         Add(DebugCommand.Action("Player", "Teleport to spawn", () => { GlobalPosition = _spawn; Velocity = Vector3.Zero; }));
-        Add(DebugCommand.Slider("Movement", "Walk speed", () => s.WalkSpeed, v => s.WalkSpeed = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Run speed", () => s.RunSpeed, v => s.RunSpeed = v, 1f, 8f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Sprint speed", () => s.SprintSpeed, v => s.SprintSpeed = v, 2f, 12f, 0.1f));
+        Add(DebugCommand.Slider("Movement", "Stick curve", () => s.AnalogExponent, v => s.AnalogExponent = v, 1f, 3f, 0.1f, "1 = linear, higher = finer control at small tilts"));
+        Add(DebugCommand.Slider("Movement", "Slide steering", () => s.SlideSteering, v => s.SlideSteering = v, 0f, 4f, 0.05f));
         Add(DebugCommand.Slider("Movement", "Crouch speed", () => s.CrouchSpeed, v => s.CrouchSpeed = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Acceleration", () => s.Acceleration, v => s.Acceleration = v, 2f, 60f, 1f));
         Add(DebugCommand.Slider("Movement", "Deceleration", () => s.Deceleration, v => s.Deceleration = v, 2f, 60f, 1f));
@@ -203,6 +314,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Camera", "Distance", () => cam.Distance, v => cam.Distance = v, 1f, 8f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Aim distance", () => cam.AimDistance, v => cam.AimDistance = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Shoulder offset", () => cam.ShoulderOffset, v => cam.ShoulderOffset = v, 0f, 1.5f, 0.05f));
+        Add(DebugCommand.Slider("Camera", "Shoulder swap speed", () => cam.ShoulderSwapSharpness, v => cam.ShoulderSwapSharpness = v, 1f, 20f, 0.5f));
         Add(DebugCommand.Slider("Camera", "Field of view", () => cam.Fov, v => cam.Fov = v, 40f, 100f, 1f));
         Add(DebugCommand.Slider("Camera", "Aim field of view", () => cam.AimFov, v => cam.AimFov = v, 25f, 90f, 1f));
     }

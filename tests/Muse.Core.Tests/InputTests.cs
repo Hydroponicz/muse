@@ -86,14 +86,31 @@ public class ActiveDeviceTrackerTests
     }
 
     [Fact]
-    public void TinyMouseJitterDoesNotSwitchBack()
+    public void MouseBumpDoesNotSwitchBack()
     {
         var tracker = new ActiveDeviceTracker();
-        tracker.ReportPadButton(DeviceFamily.Xbox, 0);
-        Assert.False(tracker.ReportMouseMotion(1.5f));
+        tracker.ReportPadButton(DeviceFamily.Xbox, 3);
+        // A bump: a few events adding up to ~40 px.
+        for (var i = 0; i < 4; i++)
+            Assert.False(tracker.ReportMouseMotion(10f, i * 0.016));
         Assert.Equal(DeviceFamily.Xbox, tracker.Active);
-        Assert.True(tracker.ReportMouseMotion(20f));
+        // Slow drift spread over seconds never adds up either.
+        for (var i = 0; i < 20; i++)
+            Assert.False(tracker.ReportMouseMotion(15f, 1 + i * 0.5));
+        Assert.Equal(DeviceFamily.Xbox, tracker.Active);
+    }
+
+    [Fact]
+    public void DeliberateMouseMovementSwitches()
+    {
+        var tracker = new ActiveDeviceTracker();
+        tracker.ReportPadButton(DeviceFamily.Xbox, 3);
+        var switched = false;
+        for (var i = 0; i < 10 && !switched; i++)
+            switched = tracker.ReportMouseMotion(25f, i * 0.016);
+        Assert.True(switched);
         Assert.Equal(-1, tracker.ActiveDeviceId);
+        Assert.Equal(3, tracker.LastPadDeviceId);
     }
 }
 
