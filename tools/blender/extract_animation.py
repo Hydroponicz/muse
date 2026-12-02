@@ -27,6 +27,10 @@ p.add_argument("--output", required=True)
 p.add_argument("--name", required=True)
 p.add_argument("--mode", choices=["loop", "oneshot", "keep"], default="loop")
 p.add_argument("--root-bone", default="Hips")
+p.add_argument("--bone-offset", action="append", default=[],
+               help="BONE:AXIS:DEGREES posture fix applied to the whole clip, AXIS in model space: "
+                    "x = pitch (+ tips the bone backward), y = roll sideways (+ toward the character's left), "
+                    "z = turn. e.g. --bone-offset neck:x:8 --bone-offset LeftArm:y:6. Repeatable.")
 p.add_argument("--loop-fix", type=float, default=0.25,
                help="loop mode: blend the last fraction of the clip into its first frame so it loops seamlessly (0 = off)")
 args = p.parse_args(argv)
@@ -34,6 +38,17 @@ args = p.parse_args(argv)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=args.input)
 arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+
+# Same skeleton, Mixamo-style names (meshy sometimes rigs with this template; real
+# Mixamo clips use it too): rename to the soldier's bone names. Blender updates the
+# animation channels when bones are renamed.
+MIXAMO_TO_SOLDIER = {"Spine": "Spine02", "Spine1": "Spine01", "Spine2": "Spine", "Neck": "neck", "HeadTop_End": "head_end"}
+renamed = 0
+for bone in arm.data.bones:
+    if bone.name.startswith("mixamorig:"):
+        base = bone.name[len("mixamorig:"):]
+        bone.name = MIXAMO_TO_SOLDIER.get(base, base)
+        renamed += 1
 action = arm.animation_data.action if arm.animation_data else bpy.data.actions[0]
 action.name = args.name
 scale = arm.scale.x  # armature-space units -> metres
@@ -93,6 +108,31 @@ if args.mode == "loop" and args.loop_fix > 0:
             k.handle_right[1] += gap * w
         fc.update()
 
+# Posture fixes: a constant rotation about a model-space axis, applied in each bone's
+# rest frame on every key (e.g. lift a forward-craning neck, move an arm off the thigh).
+from mathutils import Quaternion, Vector
+import math
+AXES = {"x": Vector((-1, 0, 0)), "y": Vector((0, -1, 0)), "z": Vector((0, 0, 1))}
+for spec in args.bone_offset:
+    bone_name, axis_name, degrees = spec.split(":")
+    bone = arm.data.bones[bone_name]
+    axis_local = (bone.matrix_local.to_3x3().inverted() @ AXES[axis_name.lower()]).normalized()
+    offset = Quaternion(axis_local, math.radians(float(degrees)))
+    path = f'pose.bones["{bone_name}"].rotation_quaternion'
+    curves = sorted((fc for fc in action.fcurves if fc.data_path == path), key=lambda fc: fc.array_index)
+    if len(curves) != 4:
+        raise SystemExit(f"--bone-offset: {bone_name} has no rotation keys")
+    frames = sorted({k.co[0] for fc in curves for k in fc.keyframe_points})
+    values = [Quaternion([fc.evaluate(f) for fc in curves]) for f in frames]
+    for fc in curves:
+        fc.keyframe_points.clear()
+    for f, q in zip(frames, values):
+        q2 = offset @ q
+        for i, fc in enumerate(curves):
+            fc.keyframe_points.insert(f, q2[i], options={"FAST"})
+    for fc in curves:
+        fc.update()
+
 # Replace meshes with one tiny triangle skinned to the root bone.
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
     bpy.data.objects.remove(o, do_unlink=True)
@@ -112,6 +152,6 @@ bpy.ops.export_scene.gltf(filepath=args.output, export_format="GLB", export_skin
                           export_animations=True, export_materials="NONE", export_yup=True)
 print("ANIMATION_REPORT " + json.dumps({
     "name": args.name, "mode": args.mode, "seconds": round(seconds, 3), "frames": round(end - start, 1),
-    "fps": fps, "root_travel_m": round(distance, 3), "loop_mismatch_fixed": round(loop_mismatch, 4),
+    "fps": fps, "renamed_bones": renamed, "root_travel_m": round(distance, 3), "loop_mismatch_fixed": round(loop_mismatch, 4),
     "root_speed_mps": round(distance / seconds, 3) if seconds > 0 else 0,
 }))

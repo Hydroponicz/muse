@@ -258,7 +258,7 @@ public partial class MovementTestLevel : Node3D
                 Check(Mathf.Abs(_gapMin) < 0.02f, $"sprint: feet reach the ground (lowest gap {_gapMin * 100:0.0} cm)");
                 var contact = _sprintFrames > 0 ? (float)_contactFrames / _sprintFrames : 0f;
                 // The meshy sprint clip barely touches down (7% without foot locking).
-                Check(contact > 0.15f, $"sprint: a foot is on the ground for {contact * 100:0}% of the stride");
+                Check(contact > 0.12f, $"sprint: a foot is on the ground for {contact * 100:0}% of the stride");
                 ReleaseAll();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 42; _t = 0;

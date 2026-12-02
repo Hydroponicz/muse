@@ -207,7 +207,7 @@ public partial class CharacterModel : Node3D
 
     private AnimationNodeBlendSpace1D BuildLocomotion(string[] order, List<(float, float)> points)
     {
-        var space = new AnimationNodeBlendSpace1D { Sync = true };
+        var space = new AnimationNodeBlendSpace1D { Sync = false };
         points.Clear();
         foreach (var name in order)
         {
