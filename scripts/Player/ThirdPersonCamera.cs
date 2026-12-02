@@ -59,6 +59,9 @@ public partial class ThirdPersonCamera : Node3D
     private float _distanceSmoothed;
     private SphereShape3D _probe = null!;
     private SphereShape3D _backProbe = null!;
+    // Reused every frame (allocating new query objects per frame creates garbage).
+    private readonly PhysicsShapeQueryParameters3D _sweepQuery = new() { CollisionMask = 1 };
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new();
     // The second (backward) sweep uses a slightly smaller sphere so it can never start
     // already touching a wall (a sweep ignores walls it starts inside).
     private float BackProbeRadius => ProbeRadius - 0.03f;
@@ -150,7 +153,7 @@ public partial class ThirdPersonCamera : Node3D
         // Final safety net: nothing solid may sit between the character and the lens.
         // If anything does (any edge case the sweeps missed), put the lens in front of it.
         var space = GetWorld3D().DirectSpaceState;
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(pivot, lens, 1));
+        var hit = space.IntersectRay(Ray(pivot, lens, 1));
         if (hit.Count > 0)
         {
             var hitPoint = (Vector3)hit["position"];
@@ -166,15 +169,10 @@ public partial class ThirdPersonCamera : Node3D
     {
         if (length <= 0.001f)
             return 0f;
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = shape ?? _probe,
-            Transform = new Transform3D(Basis.Identity, from),
-            Motion = direction * length,
-            CollisionMask = 1,
-        };
-        var space = GetWorld3D().DirectSpaceState;
-        var result = space.CastMotion(query);
+        _sweepQuery.Shape = shape ?? _probe;
+        _sweepQuery.Transform = new Transform3D(Basis.Identity, from);
+        _sweepQuery.Motion = direction * length;
+        var result = GetWorld3D().DirectSpaceState.CastMotion(_sweepQuery);
         // [safe, unsafe] fractions; 1 = unobstructed.
         return result.Length > 0 ? Mathf.Clamp(result[0], 0f, 1f) * length : length;
     }
@@ -191,8 +189,16 @@ public partial class ThirdPersonCamera : Node3D
     {
         var from = _camera.GlobalPosition;
         var to = from - _camera.GlobalBasis.Z * maxDistance;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, mask));
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(Ray(from, to, mask));
         return hit.Count > 0 ? (Vector3)hit["position"] : to;
+    }
+
+    private PhysicsRayQueryParameters3D Ray(Vector3 from, Vector3 to, uint mask)
+    {
+        _rayQuery.From = from;
+        _rayQuery.To = to;
+        _rayQuery.CollisionMask = mask;
+        return _rayQuery;
     }
 
     /// <summary>Turn the camera (degrees). Used by look input, tests and scripted sequences.</summary>

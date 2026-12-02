@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace Muse.Characters;
+
+public enum ModelStance
+{
+    Stand,
+    Crouch,
+    Slide,
+}
+
+/// <summary>
+/// A rigged character model plus its animation set. Builds an AnimationTree that
+/// blends locomotion clips by ground speed (scaling playback so feet match the
+/// movement), cross-fades between standing / crouching / sliding, and restarts the
+/// slide each time it begins. Feed it <see cref="Speed"/> and <see cref="Stance"/>
+/// every frame.
+/// </summary>
+public partial class CharacterModel : Node3D
+{
+    public const string Library = "clips";
+
+    public string ModelPath { get; init; } = "res://assets/characters/soldier.glb";
+    public IReadOnlyList<ClipInfo> Clips { get; init; } = SoldierClips.All;
+
+    /// <summary>Horizontal speed in m/s.</summary>
+    public float Speed { get; set; }
+    public ModelStance Stance { get; set; } = ModelStance.Stand;
+    public float CrossFade { get; set; } = 0.2f;
+
+    /// <summary>How long a slide lasts in gameplay; the slide clip is sped up/slowed to fit.</summary>
+    public float SlideDuration { get; set; } = 0.9f;
+
+    public Skeleton3D? Skeleton { get; private set; }
+    public AnimationTree? Tree { get; private set; }
+    public IReadOnlyCollection<string> LoadedClips => _loaded;
+
+    /// <summary>Speeds where each standing locomotion clip sits in the blend (0 = idle).</summary>
+    private readonly List<(float Speed, float Native)> _standPoints = new();
+    private readonly List<(float Speed, float Native)> _crouchPoints = new();
+    private readonly HashSet<string> _loaded = new();
+    private float _slideLength;
+    private ModelStance? _appliedStance; // null = nothing requested yet (the transition node starts empty)
+
+    public override void _Ready()
+    {
+        var model = GD.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
+        model.Name = "Model";
+        // glTF characters face +Z; the game's forward is -Z.
+        model.RotationDegrees = new Vector3(0, 180, 0);
+        AddChild(model);
+
+        Skeleton = model.FindChild("Skeleton3D", true, false) as Skeleton3D;
+        var player = model.FindChild("AnimationPlayer", true, false) as AnimationPlayer;
+        if (player == null)
+        {
+            player = new AnimationPlayer { Name = "AnimationPlayer" };
+            model.AddChild(player);
+        }
+        player.AddAnimationLibrary(Library, LoadLibrary());
+
+        Tree = new AnimationTree
+        {
+            Name = "AnimationTree",
+            TreeRoot = BuildTree(),
+            Active = true,
+        };
+        model.AddChild(Tree);
+        // AnimationTree paths are relative to the player's root (the model root).
+        Tree.RootNode = Tree.GetPathTo(model);
+        Tree.AnimPlayer = Tree.GetPathTo(player);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Tree == null)
+            return;
+
+        if (Stance != _appliedStance)
+        {
+            if (Stance == ModelStance.Slide)
+                Tree.Set("parameters/slide_seek/seek_request", 0.0);
+            Tree.Set("parameters/stance/transition_request", StanceName(Stance));
+            _appliedStance = Stance;
+        }
+
+        if (_slideLength > 0f && SlideDuration > 0.05f)
+            Tree.Set("parameters/slide_rate/scale", _slideLength / SlideDuration);
+
+        ApplyLocomotion("stand", _standPoints);
+        ApplyLocomotion("crouch", _crouchPoints);
+    }
+
+    private void ApplyLocomotion(string prefix, List<(float Speed, float Native)> points)
+    {
+        if (points.Count == 0)
+            return;
+        var maxSpeed = points[^1].Speed;
+        var speed = Mathf.Clamp(Speed, 0f, maxSpeed);
+        Tree!.Set($"parameters/{prefix}_blend/blend_position", speed);
+        // Playback rate so the feet match the ground: actual speed / the blended clip's
+        // authored speed. Faster than the fastest clip = play that clip faster.
+        var native = NativeSpeedAt(points, speed);
+        var scale = native > 0.05f ? Speed / native : 1f;
+        Tree.Set($"parameters/{prefix}_rate/scale", Mathf.Clamp(scale, 0.5f, 2f));
+    }
+
+    private static float NativeSpeedAt(List<(float Speed, float Native)> points, float speed)
+    {
+        for (var i = 1; i < points.Count; i++)
+        {
+            var (s0, n0) = points[i - 1];
+            var (s1, n1) = points[i];
+            if (speed <= s1)
+            {
+                var t = s1 > s0 ? (speed - s0) / (s1 - s0) : 1f;
+                // Idle has no native speed: blending toward it keeps the moving clip's rate.
+                if (n0 <= 0f) return n1;
+                return Mathf.Lerp(n0, n1, t);
+            }
+        }
+        return points[^1].Native;
+    }
+
+    private AnimationLibrary LoadLibrary()
+    {
+        var library = new AnimationLibrary();
+        foreach (var clip in Clips)
+        {
+            if (!ResourceLoader.Exists(clip.Path))
+                continue; // optional clip not made yet
+            var scene = GD.Load<PackedScene>(clip.Path).Instantiate();
+            var source = scene.FindChild("AnimationPlayer", true, false) as AnimationPlayer;
+            var name = source?.GetAnimationList().FirstOrDefault();
+            if (source == null || name == null)
+            {
+                GD.PushWarning($"[CharacterModel] No animation in {clip.Path}");
+                scene.Free();
+                continue;
+            }
+            var animation = (Animation)source.GetAnimation(name).Duplicate();
+            animation.LoopMode = clip.Loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
+            library.AddAnimation(clip.Name, animation);
+            if (clip.Name == SoldierClips.Slide)
+                _slideLength = (float)animation.Length;
+            _loaded.Add(clip.Name);
+            scene.Free();
+        }
+        return library;
+    }
+
+    private AnimationRootNode BuildTree()
+    {
+        var root = new AnimationNodeBlendTree();
+
+        // Standing locomotion: idle -> walk -> run -> sprint, whichever clips exist.
+        var stand = BuildLocomotion(new[] { SoldierClips.Idle, SoldierClips.Walk, SoldierClips.Run, SoldierClips.Sprint }, _standPoints);
+        root.AddNode("stand_blend", stand);
+        root.AddNode("stand_rate", new AnimationNodeTimeScale());
+        root.ConnectNode("stand_rate", 0, "stand_blend");
+
+        var crouch = BuildLocomotion(new[] { SoldierClips.CrouchIdle, SoldierClips.CrouchWalk }, _crouchPoints);
+        root.AddNode("crouch_blend", crouch);
+        root.AddNode("crouch_rate", new AnimationNodeTimeScale());
+        root.ConnectNode("crouch_rate", 0, "crouch_blend");
+
+        root.AddNode("slide_anim", new AnimationNodeAnimation { Animation = Clip(_loaded.Contains(SoldierClips.Slide) ? SoldierClips.Slide : SoldierClips.CrouchIdle) });
+        root.AddNode("slide_seek", new AnimationNodeTimeSeek());
+        root.ConnectNode("slide_seek", 0, "slide_anim");
+        root.AddNode("slide_rate", new AnimationNodeTimeScale());
+        root.ConnectNode("slide_rate", 0, "slide_seek");
+
+        var stance = new AnimationNodeTransition { XfadeTime = CrossFade };
+        foreach (var s in Enum.GetValues<ModelStance>())
+            stance.AddInput(StanceName(s));
+        root.AddNode("stance", stance);
+        root.ConnectNode("stance", 0, "stand_rate");
+        root.ConnectNode("stance", 1, "crouch_rate");
+        root.ConnectNode("stance", 2, "slide_rate");
+        root.ConnectNode("output", 0, "stance");
+        return root;
+    }
+
+    private AnimationNodeBlendSpace1D BuildLocomotion(string[] order, List<(float, float)> points)
+    {
+        var space = new AnimationNodeBlendSpace1D { Sync = true };
+        points.Clear();
+        foreach (var name in order)
+        {
+            if (!_loaded.Contains(name))
+                continue;
+            var info = Clips.First(c => c.Name == name);
+            var position = info.NativeSpeed; // idle sits at 0
+            space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(name) }, position, -1, name);
+            points.Add((position, info.NativeSpeed));
+        }
+        if (points.Count > 0)
+        {
+            space.MinSpace = 0f;
+            space.MaxSpace = Mathf.Max(0.01f, points.Max(p => p.Item1));
+        }
+        return space;
+    }
+
+    private static StringName Clip(string name) => $"{Library}/{name}";
+
+    private static string StanceName(ModelStance s) => s.ToString().ToLowerInvariant();
+}

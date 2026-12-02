@@ -1,0 +1,93 @@
+"""
+Muse asset pipeline: turn an animation export (e.g. meshy.ai, which includes the
+whole textured model) into a small animation-only GLB for Godot.
+
+    blender -b -P tools/blender/extract_animation.py -- --input raw.glb --output walk.glb --name walk --mode loop
+
+- Keeps the skeleton + the animation; replaces the mesh with a tiny placeholder
+  (Godot needs a skinned mesh to build a Skeleton3D), drops textures.
+- Removes baked-in forward/sideways travel ("root motion") from the Hips bone,
+  because the game's movement code moves the character:
+    --mode loop     subtract the drift so the loop starts and ends in the same place
+    --mode oneshot  hold the start position (keeps vertical motion)
+    --mode keep     leave root motion untouched
+- Prints ANIMATION_REPORT {json}: length, frames, and the travel speed that was
+  removed (m/s), used to sync playback speed with movement speed.
+"""
+import argparse
+import json
+import sys
+
+import bpy
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+p = argparse.ArgumentParser()
+p.add_argument("--input", required=True)
+p.add_argument("--output", required=True)
+p.add_argument("--name", required=True)
+p.add_argument("--mode", choices=["loop", "oneshot", "keep"], default="loop")
+p.add_argument("--root-bone", default="Hips")
+args = p.parse_args(argv)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=args.input)
+arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+action = arm.animation_data.action if arm.animation_data else bpy.data.actions[0]
+action.name = args.name
+scale = arm.scale.x  # armature-space units -> metres
+fps = bpy.context.scene.render.fps
+start, end = action.frame_range
+seconds = (end - start) / fps
+
+# Hips rest orientation: find which location channels are horizontal in model space.
+hips = arm.data.bones[args.root_bone]
+horizontal = []
+for i in range(3):
+    axis_world = hips.matrix_local.col[i].xyz  # bone axis in armature space (Z up)
+    if abs(axis_world.z) < 0.5:
+        horizontal.append(i)
+
+removed = 0.0
+for fc in action.fcurves:
+    if fc.data_path != f'pose.bones["{args.root_bone}"].location' or fc.array_index not in horizontal:
+        continue
+    keys = fc.keyframe_points
+    first, last = keys[0].co[1], keys[-1].co[1]
+    removed += (last - first) ** 2
+    t0, t1 = keys[0].co[0], keys[-1].co[0]
+    for k in keys:
+        if args.mode == "loop":
+            frac = (k.co[0] - t0) / (t1 - t0) if t1 > t0 else 0
+            offset = (last - first) * frac
+            k.co[1] -= offset
+            k.handle_left[1] -= offset
+            k.handle_right[1] -= offset
+        elif args.mode == "oneshot":
+            k.co[1] = first
+            k.handle_left[1] = first
+            k.handle_right[1] = first
+    fc.update()
+distance = (removed ** 0.5) * scale
+
+# Replace meshes with one tiny triangle skinned to the root bone.
+for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+    bpy.data.objects.remove(o, do_unlink=True)
+for img in list(bpy.data.images):
+    bpy.data.images.remove(img)
+me = bpy.data.meshes.new("AnimRig")
+me.from_pydata([(0, 0, 0), (0.01, 0, 0), (0, 0.01, 0)], [], [(0, 1, 2)])
+tri = bpy.data.objects.new("AnimRig", me)
+bpy.context.scene.collection.objects.link(tri)
+tri.parent = arm
+for b in arm.data.bones:
+    tri.vertex_groups.new(name=b.name)
+tri.vertex_groups[args.root_bone].add([0, 1, 2], 1.0, "REPLACE")
+tri.modifiers.new("Armature", "ARMATURE").object = arm
+
+bpy.ops.export_scene.gltf(filepath=args.output, export_format="GLB", export_skins=True,
+                          export_animations=True, export_materials="NONE", export_yup=True)
+print("ANIMATION_REPORT " + json.dumps({
+    "name": args.name, "mode": args.mode, "seconds": round(seconds, 3), "frames": round(end - start, 1),
+    "fps": fps, "root_travel_m": round(distance, 3),
+    "root_speed_mps": round(distance / seconds, 3) if seconds > 0 else 0,
+}))

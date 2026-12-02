@@ -39,7 +39,8 @@ Up/Down for history). Every feature registers its own commands (see `docs/WORKFL
 | `scenes/debug/InputTest.tscn` | Live view of every action, the active device, button prompts for each controller family, and rumble test. |
 
 Dev command-line options (after `--`): `--screenshot=out.png` saves a screenshot and quits;
-`--open-debug-menu` opens the debug menu on start;
+`--open-debug-menu` opens the debug menu on start; `--debug-cmd='player.show_skeleton on'` runs console commands;
+`--hold=move_forward,sprint`, `--press-at=60:crouch`, `--release-at=90:sprint` script inputs (screenshots of poses);
 `--prompt-family=PlayStation` starts the input test on that controller's prompts.
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)

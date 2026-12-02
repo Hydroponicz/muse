@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Muse.Characters;
 using Muse.Core.Debug;
 using Muse.Core.Input;
 using Muse.Core.Movement;
@@ -32,6 +33,11 @@ public partial class PlayerCharacter : CharacterBody3D
     private CollisionShape3D _collision = null!;
     private CapsuleShape3D _capsule = null!;
     private Node3D _visual = null!;
+    private Node3D _capsuleVisual = null!;
+    private CharacterModel _model = null!;
+    private MeshInstance3D _skeletonLines = null!;
+    private ImmediateMesh _skeletonMesh = null!;
+    public bool ShowSkeleton { get; set; }
     private ShapeCast3D _headroom = null!;
     private Label3D _debugLabel = null!;
     private MeshInstance3D _laser = null!;
@@ -58,6 +64,13 @@ public partial class PlayerCharacter : CharacterBody3D
 
         _visual = new Node3D { Name = "Visual" };
         AddChild(_visual);
+
+        _model = new CharacterModel { Name = "Soldier" };
+        _visual.AddChild(_model);
+
+        // Grey-box capsule (debug toggle: Player → Show capsule).
+        _capsuleVisual = new Node3D { Name = "Capsule", Visible = false };
+        _visual.AddChild(_capsuleVisual);
         var body = new MeshInstance3D
         {
             Mesh = new CapsuleMesh { Radius = Radius, Height = StandingHeight },
@@ -65,14 +78,24 @@ public partial class PlayerCharacter : CharacterBody3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.32f, 0.4f) },
         };
         body.Name = "Body";
-        _visual.AddChild(body);
+        _capsuleVisual.AddChild(body);
         var nose = new MeshInstance3D
         {
             Mesh = new BoxMesh { Size = new Vector3(0.18f, 0.1f, 0.25f) },
             Position = new Vector3(0, 1.55f, -0.32f),
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.75f, 0.25f) },
         };
-        _visual.AddChild(nose);
+        _capsuleVisual.AddChild(nose);
+
+        var boneMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.2f, 1f, 0.5f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            NoDepthTest = true,
+        };
+        _skeletonMesh = new ImmediateMesh();
+        _skeletonLines = new MeshInstance3D { Mesh = _skeletonMesh, MaterialOverride = boneMaterial, TopLevel = true, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_skeletonLines);
 
         // Is there room to stand up?
         // Sweeps a sphere from the crouched head to where the standing head would be.
@@ -196,6 +219,39 @@ public partial class PlayerCharacter : CharacterBody3D
         }
 
         UpdateAimLaser();
+        UpdateModel();
+        DrawSkeleton();
+    }
+
+    private void UpdateModel()
+    {
+        _model.Speed = new Vector2(Velocity.X, Velocity.Z).Length();
+        _model.SlideDuration = Movement.Settings.SlideMaxDuration;
+        _model.Stance = Movement.Stance switch
+        {
+            Stance.Crouching => ModelStance.Crouch,
+            Stance.Sliding => ModelStance.Slide,
+            _ => ModelStance.Stand,
+        };
+    }
+
+    private void DrawSkeleton()
+    {
+        _skeletonLines.Visible = ShowSkeleton && _model.Skeleton != null;
+        if (!_skeletonLines.Visible)
+            return;
+        var skeleton = _model.Skeleton!;
+        _skeletonMesh.ClearSurfaces();
+        _skeletonMesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        for (var i = 0; i < skeleton.GetBoneCount(); i++)
+        {
+            var parent = skeleton.GetBoneParent(i);
+            if (parent < 0)
+                continue;
+            _skeletonMesh.SurfaceAddVertex(skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(parent).Origin);
+            _skeletonMesh.SurfaceAddVertex(skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(i).Origin);
+        }
+        _skeletonMesh.SurfaceEnd();
     }
 
     /// <summary>
@@ -278,8 +334,8 @@ public partial class PlayerCharacter : CharacterBody3D
         var h = Mathf.Lerp(_capsule.Height, targetHeight, 1f - Mathf.Exp(-20f * dt));
         _capsule.Height = h;
         _collision.Position = Vector3.Up * h / 2f;
-        // Placeholder visual: squash the capsule. Replaced by animation later.
-        _visual.Scale = new Vector3(1, h / StandingHeight, 1);
+        // Grey-box capsule squashes; the soldier crouches through animation.
+        _capsuleVisual.Scale = new Vector3(1, h / StandingHeight, 1);
     }
 
     private void UpdateFacing(bool aiming, float dt)
@@ -303,6 +359,11 @@ public partial class PlayerCharacter : CharacterBody3D
         void Add(DebugCommand c) => _debugCommands.Add(r.Register(c));
 
         Add(DebugCommand.Toggle("Player", "Show movement state", () => ShowDebug, v => ShowDebug = v, "Stance and speed above the player"));
+        Add(DebugCommand.Toggle("Player", "Show capsule", () => _capsuleVisual.Visible, v => _capsuleVisual.Visible = v, "Grey-box capsule (the actual collision shape)"));
+        Add(DebugCommand.Toggle("Player", "Show soldier model", () => _model.Visible, v => _model.Visible = v));
+        Add(DebugCommand.Toggle("Player", "Show skeleton", () => ShowSkeleton, v => ShowSkeleton = v, "Draw the animated bones on top"));
+        Add(DebugCommand.Slider("Animation", "Cross-fade time", () => _model.CrossFade, v => _model.CrossFade = v, 0f, 0.6f, 0.02f, "Blend time between standing, crouching and sliding (applies on next scene load)"));
+        Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Purple line from the chest to the point under the crosshair"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
         Add(DebugCommand.Action("Player", "Teleport to spawn", () => { GlobalPosition = _spawn; Velocity = Vector3.Zero; }));

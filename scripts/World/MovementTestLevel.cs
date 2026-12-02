@@ -102,6 +102,7 @@ public partial class MovementTestLevel : Node3D
     private float _lastBack, _lastBackDelta;
     private int _reversals;
     private int _clipFrames;
+    private readonly PhysicsShapeQueryParameters3D _clearanceQuery = new() { Shape = new SphereShape3D { Radius = 0.1f }, CollisionMask = 1 };
     private Vector3 _lastCam;
     private Vector3 _lastPos;
 
@@ -296,12 +297,8 @@ public partial class MovementTestLevel : Node3D
                     _player.CameraRig.AddLook(40f * (float)GetPhysicsProcessDeltaTime(), 0);
                     // Every frame: the lens must keep clear of the wall (no clipping).
                     var lens = _player.CameraRig.Camera.GlobalPosition;
-                    var clearance = new PhysicsShapeQueryParameters3D
-                    {
-                        Shape = new SphereShape3D { Radius = 0.1f },
-                        Transform = new Transform3D(Basis.Identity, lens),
-                        CollisionMask = 1,
-                    };
+                    var clearance = _clearanceQuery;
+                    clearance.Transform = new Transform3D(Basis.Identity, lens);
                     var hits = GetWorld3D().DirectSpaceState.IntersectShape(clearance, 4);
                     if (hits.Count > 0)
                     {
@@ -329,12 +326,8 @@ public partial class MovementTestLevel : Node3D
             case 30:
                 {
                     _player.CameraRig.AddLook(500f * (float)GetPhysicsProcessDeltaTime(), 0);
-                    var clearance = new PhysicsShapeQueryParameters3D
-                    {
-                        Shape = new SphereShape3D { Radius = 0.1f },
-                        Transform = new Transform3D(Basis.Identity, _player.CameraRig.Camera.GlobalPosition),
-                        CollisionMask = 1,
-                    };
+                    var clearance = _clearanceQuery;
+                    clearance.Transform = new Transform3D(Basis.Identity, _player.CameraRig.Camera.GlobalPosition);
                     if (GetWorld3D().DirectSpaceState.IntersectShape(clearance, 1).Count > 0)
                         _clipFrames++;
                     if (_t < 3f)

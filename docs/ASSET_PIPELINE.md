@@ -45,6 +45,21 @@ What it does **not** fix: badly *designed* shapes and texture
 artefacts painted into the colour map. Those need re-generation/re-texturing in
 meshy or manual sculpt/paint work in Blender; for placeholders we accept them.
 
+## 3b. Animations
+meshy exports each animation with the whole model attached (~10 MB). Convert
+each one to a small animation-only GLB with baked-in travel removed:
+```bash
+blender -b -P tools/blender/extract_animation.py -- \
+  --input Soldier_Crouch_Walk.glb --output assets/animations/soldier/crouch_walk.glb \
+  --name crouch_walk --mode loop      # loop | oneshot | keep
+```
+It prints the travel speed it removed (`root_speed_mps`); put that in
+`scripts/Characters/AnimationClips.cs` as the clip's `NativeSpeed` so playback
+speed matches movement speed (no foot sliding). Register new clips there too.
+
+Rules for generating animations: same rigged character, **in place** (no root
+motion) if offered, seamless loops, empty hands, GLB.
+
 ## 4. Import in Godot
 Cleaned GLBs in `assets/` import automatically. Character setup (skeleton
 retarget to Godot's humanoid profile, collision, ragdoll bones) is done per

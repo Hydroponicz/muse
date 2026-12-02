@@ -17,7 +17,8 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
 - ✅ 1.1 Debug framework: controller-friendly debug menu + keyboard console.
 - ✅ 1.2 Third-person controller (first pass, capsule): walk, sprint, crouch, slide from sprint, fluid movement.
 - ✅ 1.3 Over-the-shoulder camera (first pass): aim zoom, shoulder swap, wall collision.
-- 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).
+- 🔶 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).
+  Soldier + idle/sprint/crouch/crouch-walk/slide in; waiting on walk, run (and strafe/backpedal).
   Director supplies a meshy.ai or CC0 character.
 - 1.5 Health & damage: universal death rules (head/heart/explosion = instant death,
   otherwise downed + bleed-out), hit zones, explosions.
