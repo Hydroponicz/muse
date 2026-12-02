@@ -46,8 +46,14 @@ Mission variety comes from several systems layered together:
 - **VIP personalities.** Each client/VIP has traits that change how they
   behave under pressure (e.g. panicky, stubborn, secretive, celebrity).
   One input among many, not the only source of variety. **Approved**
-- **Pre-mission intel phase.** Spend resources to scout, buy information,
-  etc. before deploying. **Parked**: director to design further.
+- **Pre-mission intel phase (advance recon).** Before mission day, the
+  player physically walks the mission location, either as their own
+  character with a team of scouts or by sending scouts alone. They can:
+  - spot security concerns along possible routes,
+  - choose the route to the objective/destination,
+  - plan contingencies and backup plans for mission day.
+
+  **Approved** (concept); mechanics still being designed.
 
 ## 4. Company layer (meta)
 
@@ -111,5 +117,5 @@ Mission variety comes from several systems layered together:
 - Full list of mission types (director researching real-world PMC work).
 - Time period / setting.
 - How regional mission maps are generated.
-- Pre-mission intel phase design.
+- Intel phase details (costs, risks, how findings carry into mission day).
 - Working title (codename: Muse).

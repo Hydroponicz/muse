@@ -24,6 +24,7 @@ playable build merged `preview → main`.
 - Mission generator in `Muse.Core`: seed → route, threat level, ambush points, modifiers
 - VIP personalities v1
 - Second mission type (e.g. hostage extraction) to prove mission types are modular
+- Intel phase v1: on-foot recon of the mission area, route choice, contingency plans
 - Squad: 2–4 friendly AI bodyguards with simple orders
 - Injuries, bleed-out, and VIP health as a fail state
 - **Exit test:** play the same contract type 10 times; are the runs meaningfully different?
@@ -64,8 +65,6 @@ playable build merged `preview → main`.
 - Co-op
 - Versus: a player runs an opposing PMC or takes over as the AI Director
 
-## Parked (needs design)
-- Pre-mission intel phase
 
 ## Decisions pending (director to approve)
 - Mission type list (director researching real-world PMC work)
