@@ -41,8 +41,14 @@ public partial class ThirdPersonCamera : Node3D
 
     /// <summary>Radius of the camera's collision probe (keeps the lens away from walls).</summary>
     public float ProbeRadius { get; set; } = 0.15f;
-    /// <summary>How fast the camera moves back out after an obstacle clears (it always moves in instantly).</summary>
+    /// <summary>How fast the camera moves back out after an obstacle clears.</summary>
     public float ReturnSpeed { get; set; } = 5f;
+    /// <summary>How fast it moves in when slightly blocked: quick, but not instant, so it doesn't jitter
+    /// against walls. Safe because the probe keeps a margin larger than the lens's near plane.</summary>
+    public float PushInSpeed { get; set; } = 30f;
+
+    /// <summary>Current camera distance behind the shoulder (after collision).</summary>
+    public float BackLength => _backLength;
 
     private Camera3D _camera = null!;
     private float _side = 1f;       // +1 right shoulder, -1 left
@@ -153,8 +159,18 @@ public partial class ThirdPersonCamera : Node3D
         return result.Length > 0 ? Mathf.Clamp(result[0], 0f, 1f) * length : length;
     }
 
-    private float Approach(float current, float allowed, float dt) =>
-        allowed < current ? allowed : Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
+    private float Approach(float current, float allowed, float dt)
+    {
+        // Ignore sub-centimetre wobble in the collision result (the main source of jitter).
+        if (Mathf.Abs(allowed - current) < 0.01f)
+            return current;
+        if (allowed > current)
+            return Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
+        // Deep intrusions (beyond the probe's safety margin) still snap immediately.
+        if (current - allowed > ProbeRadius * 0.6f)
+            return allowed;
+        return Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-PushInSpeed * dt));
+    }
 
     /// <summary>Distance from the camera to a point (e.g. to hide the character when too close).</summary>
     public float DistanceTo(Vector3 point) => _camera.GlobalPosition.DistanceTo(point);
@@ -167,6 +183,9 @@ public partial class ThirdPersonCamera : Node3D
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, mask));
         return hit.Count > 0 ? (Vector3)hit["position"] : to;
     }
+
+    /// <summary>Turn the camera (degrees). Used by look input, tests and scripted sequences.</summary>
+    public void AddLook(float yawDegrees, float pitchDegrees) => Rotate(yawDegrees, pitchDegrees);
 
     private void Rotate(float yawDegrees, float pitchDegrees)
     {

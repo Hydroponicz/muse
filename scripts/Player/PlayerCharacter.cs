@@ -38,6 +38,7 @@ public partial class PlayerCharacter : CharacterBody3D
     private MeshInstance3D _laserDot = null!;
     private float _visualStepOffset;
     private float _timeSinceFloor;
+    private bool _hiddenForCamera;
     private Vector3 _spawn;
     private readonly List<IDisposable> _debugCommands = new();
     private float _gravity;
@@ -185,8 +186,14 @@ public partial class PlayerCharacter : CharacterBody3D
 
         // Hide the character (keep its shadow) when the camera is pushed into it, e.g. backing into a wall.
         var chest = GlobalPosition + Vector3.Up * (_capsule.Height * 0.6f);
-        var hidden = CameraRig.DistanceTo(chest) < HideWhenCameraCloserThan;
-        SetCastShadowOnly(_visual, hidden);
+        // Hysteresis so it doesn't flicker when the camera hovers at the threshold.
+        var distance = CameraRig.DistanceTo(chest);
+        var hidden = _hiddenForCamera ? distance < HideWhenCameraCloserThan + 0.15f : distance < HideWhenCameraCloserThan;
+        if (hidden != _hiddenForCamera)
+        {
+            _hiddenForCamera = hidden;
+            SetCastShadowOnly(_visual, hidden);
+        }
 
         UpdateAimLaser();
     }

@@ -98,6 +98,10 @@ public partial class MovementTestLevel : Node3D
     private void Next() { _step++; _t = 0; }
 
     private float _stallTime, _worstStall;
+    private float _camJitter;
+    private float _lastBack, _lastBackDelta;
+    private int _reversals;
+    private Vector3 _lastCam;
     private Vector3 _lastPos;
 
     private void StartStairRun(Vector3 from, string action, float strength, string? extra)
@@ -258,16 +262,54 @@ public partial class MovementTestLevel : Node3D
                 Input.ActionPress(GameActions.MoveBack); // backs toward +Z, into the wall
                 Next();
                 break;
-            case 14 when _t > 1.0f:
+            case 14:
+                {
+                    var c = _player.CameraRig.Camera.GlobalPosition;
+                    if (_t > 0.6f)
+                        _camJitter = Mathf.Max(_camJitter, c.DistanceTo(_lastCam));
+                    _lastCam = c;
+                    if (_t <= 1.2f)
+                        break;
+                }
+                Check(_camJitter < 0.02f, $"camera steady while pushing into wall (max frame jump {_camJitter * 100:0.0} cm)");
                 var cam = _player.CameraRig.Camera.GlobalPosition;
                 var inside = GetWorld3D().DirectSpaceState.IntersectPoint(new PhysicsPointQueryParameters3D { Position = cam, CollisionMask = 1 }).Count > 0;
                 Check(!inside && cam.Z < -16.3f, $"camera stays out of the wall (z={cam.Z:0.00}, inside={inside})");
                 ReleaseAll();
+                // Then stand still next to the wall and swing the camera around into it.
+                _camJitter = 0;
+                _lastCam = _player.CameraRig.Camera.GlobalPosition;
+                _player.CameraRig.AddLook(-90, 0);
+                Next();
+                break;
+            case 15 when _t < 0.3f:
+                _lastBack = _player.CameraRig.BackLength;
+                _lastBackDelta = 0;
+                _reversals = 0;
+                break;
+            case 15:
+                {
+                    // Sweep the camera slowly around while standing against the wall and count
+                    // how often the camera distance flips between moving in and out (= jitter).
+                    _player.CameraRig.AddLook(40f * (float)GetPhysicsProcessDeltaTime(), 0);
+                    var back = _player.CameraRig.BackLength;
+                    var d = back - _lastBack;
+                    if (Mathf.Abs(d) > 0.002f)
+                    {
+                        if (_lastBackDelta != 0 && Mathf.Sign(d) != Mathf.Sign(_lastBackDelta))
+                            _reversals++;
+                        _lastBackDelta = d;
+                    }
+                    _lastBack = back;
+                    if (_t < 9.3f)
+                        break;
+                }
+                Check(_reversals <= 6, $"camera doesn't jitter against the wall ({_reversals} in/out reversals over a full turn)");
                 Next();
                 break;
 
             // Mouse look turns the camera (only checkable when the mouse can be captured).
-            case 15:
+            case 16:
                 if (Input.MouseMode == Input.MouseModeEnum.Captured)
                 {
                     var before = _player.CameraRig.Yaw;
@@ -282,7 +324,7 @@ public partial class MovementTestLevel : Node3D
                 Next();
                 break;
 
-            case 16:
+            case 17:
                 GD.Print(_failures.Count == 0 ? "SELFTEST PASS" : "SELFTEST FAIL: " + string.Join("; ", _failures));
                 GetTree().Quit(_failures.Count == 0 ? 0 : 1);
                 Next();

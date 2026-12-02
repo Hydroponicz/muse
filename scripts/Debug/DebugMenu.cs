@@ -32,6 +32,13 @@ public partial class DebugMenu : CanvasLayer
     private readonly List<Action> _refreshers = new();
     private readonly List<IDisposable> _ownCommands = new();
     private readonly List<string> _history = new();
+
+    // Hold-to-repeat for gamepad navigation (Godot only auto-repeats keyboard keys).
+    private const float RepeatDelay = 0.35f;
+    private const float RepeatInterval = 0.07f;
+    private string? _heldDirection;
+    private float _heldTime;
+    private float _nextRepeat;
     private int _historyIndex;
 
     public override void _EnterTree()
@@ -98,8 +105,54 @@ public partial class DebugMenu : CanvasLayer
                           $"Time scale {Engine.TimeScale:0.##}";
         }
         if (IsOpen)
+        {
             foreach (var refresh in _refreshers)
                 refresh();
+            RepeatNavigation((float)delta);
+        }
+    }
+
+    private void RepeatNavigation(float dt)
+    {
+        if (!InputDevices.Instance.ActiveFamily.IsGamepad())
+        {
+            _heldDirection = null; // keyboard already repeats on its own
+            return;
+        }
+        string? held = null;
+        foreach (var dir in new[] { "ui_up", "ui_down", "ui_left", "ui_right" })
+            if (Godot.Input.IsActionPressed(dir))
+                held = dir;
+        if (held != _heldDirection)
+        {
+            _heldDirection = held;
+            _heldTime = 0;
+            _nextRepeat = RepeatDelay;
+            return;
+        }
+        if (held == null)
+            return;
+        _heldTime += dt;
+        if (_heldTime < _nextRepeat)
+            return;
+        _nextRepeat += RepeatInterval;
+
+        var focus = GetViewport().GuiGetFocusOwner();
+        if (focus == null)
+            return;
+        if (focus is HSlider slider && held is "ui_left" or "ui_right")
+        {
+            slider.Value += held == "ui_right" ? slider.Step : -slider.Step;
+            return;
+        }
+        var side = held switch
+        {
+            "ui_up" => Side.Top,
+            "ui_down" => Side.Bottom,
+            "ui_left" => Side.Left,
+            _ => Side.Right,
+        };
+        focus.FindValidFocusNeighbor(side)?.GrabFocus();
     }
 
     public void Toggle()
