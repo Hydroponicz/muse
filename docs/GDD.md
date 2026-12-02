@@ -53,7 +53,20 @@ Mission variety comes from several systems layered together:
   - choose the route to the objective/destination,
   - plan contingencies and backup plans for mission day.
 
-  **Approved** (concept); mechanics still being designed.
+  Starting ideas (all approved as a starting point; to be playtested,
+  refined and expanded when the phase is built):
+  - **Recon reveals part of the Director's plan.** The Director prepares
+    its threats when the contract is generated; scouting uncovers some of
+    them, and on mission day it plays out the rest and adapts.
+  - **Scouting carries risk.** Suspicious scouts can be noticed, raising
+    the threat level or making the Director change its plan.
+  - **Contingencies placed on the map:** alternate routes, rally points,
+    a backup vehicle, a hospital for evacuation, a safe house. Each costs
+    money or people.
+  - **Limited recon days** per contract (e.g. 1–3): more time reveals
+    more, but costs money and keeps people from other work.
+
+  **Approved** (concept); mechanics designed and tuned through playtesting.
 
 ## 4. Company layer (meta)
 
@@ -66,6 +79,19 @@ Mission variety comes from several systems layered together:
   has a kit of region-appropriate buildings for **urban and rural** areas
   and region-correct trees and vegetation. Missions in that region are
   built from its kit. New regions = new kits. **Approved**
+- Each kit also defines:
+  - **Street layout style** (e.g. US grid with wide boulevards, large
+    European blocks, narrow winding old-city streets), which shapes
+    sightlines, ambush spots and escape routes. **Approved**
+  - **Local feel:** civilian clothing, traffic vehicles, sign language,
+    crowd density. **Approved**
+- **Hand-built landmarks** (embassy, airport terminal, gated compound,
+  hotel, …) are placed into generated maps as mission centrepieces.
+  They must always fit their surroundings: each landmark has placement
+  rules (urban vs rural, nearby road types, space needed), so no airport
+  terminal in the middle of nowhere. **Approved**
+- **First region kits:** Western USA, Europe, and one of Africa or South
+  America. **Approved**
 - Time period. **Open**
 
 ### 4.2 Company structure
@@ -119,6 +145,6 @@ Mission variety comes from several systems layered together:
 
 - Full list of mission types (director researching real-world PMC work).
 - Time period / setting.
-- Which region kits ship first.
-- Intel phase details (costs, risks, how findings carry into mission day).
+- Third launch kit: Africa or South America.
+- Intel phase tuning, decided through playtesting.
 - Working title (codename: Muse).
