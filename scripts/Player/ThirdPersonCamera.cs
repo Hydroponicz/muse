@@ -23,7 +23,7 @@ public partial class ThirdPersonCamera : Node3D
     public float Fov { get; set; } = 70f;
     public float AimFov { get; set; } = 52f;
     public float StandingHeight { get; set; } = 1.6f;
-    public float CrouchHeight { get; set; } = 1.15f;
+    public float CrouchHeight { get; set; } = 1.0f;
     public float ZoomSpeed { get; set; } = 10f;
     public float FollowSharpness { get; set; } = 18f;
 
@@ -39,47 +39,30 @@ public partial class ThirdPersonCamera : Node3D
     public Vector3 FlatRight => new Basis(Vector3.Up, Mathf.DegToRad(Yaw)) * Vector3.Right;
     public Camera3D Camera => _camera;
 
-    private Node3D _pitchPivot = null!;
-    private SpringArm3D _shoulderArm = null!;
-    private SpringArm3D _backArm = null!;
+    /// <summary>Radius of the camera's collision probe (keeps the lens away from walls).</summary>
+    public float ProbeRadius { get; set; } = 0.15f;
+    /// <summary>How fast the camera moves back out after an obstacle clears (it always moves in instantly).</summary>
+    public float ReturnSpeed { get; set; } = 5f;
+
     private Camera3D _camera = null!;
     private float _side = 1f;       // +1 right shoulder, -1 left
     private float _sideSmoothed = 1f;
     private float _height;
+    private float _shoulderLength;
+    private float _backLength;
+    private float _distanceSmoothed;
+    private SphereShape3D _probe = null!;
 
     public override void _Ready()
     {
         TopLevel = true;
         PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
-
-        _pitchPivot = new Node3D { Name = "PitchPivot" };
-        AddChild(_pitchPivot);
-
-        var probe = new SphereShape3D { Radius = 0.2f };
-        _shoulderArm = new SpringArm3D
-        {
-            Name = "ShoulderArm",
-            Shape = probe,
-            CollisionMask = 1,
-            SpringLength = ShoulderOffset,
-            Margin = 0.05f,
-            RotationDegrees = new Vector3(0, 90, 0), // cast toward +X (right)
-        };
-        _pitchPivot.AddChild(_shoulderArm);
-
-        _backArm = new SpringArm3D
-        {
-            Name = "BackArm",
-            Shape = probe,
-            CollisionMask = 1,
-            SpringLength = Distance,
-            Margin = 0.1f,
-            RotationDegrees = new Vector3(0, -90, 0), // back to pivot orientation, cast backward (+Z)
-        };
-        _shoulderArm.AddChild(_backArm);
-
-        _camera = new Camera3D { Name = "Camera", Fov = Fov, Current = true };
-        _backArm.AddChild(_camera);
+        _probe = new SphereShape3D { Radius = ProbeRadius };
+        _camera = new Camera3D { Name = "Camera", Fov = Fov, Current = true, Near = 0.05f, TopLevel = true };
+        AddChild(_camera);
+        _distanceSmoothed = Distance;
+        _backLength = Distance;
+        _shoulderLength = ShoulderOffset;
 
         if (Target != null)
         {
@@ -105,9 +88,7 @@ public partial class ThirdPersonCamera : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (e.IsActionPressed(GameActions.SwapShoulder))
-        {
             _side = -_side;
-        }
     }
 
     public override void _Process(double delta)
@@ -125,25 +106,55 @@ public partial class ThirdPersonCamera : Node3D
 
         if (Target != null)
         {
+            // Horizontally locked to the character (a trailing pivot could end up
+            // inside a wall the character backs into); only height is smoothed.
             var targetHeight = Crouched ? CrouchHeight : StandingHeight;
             _height = Mathf.Lerp(_height, targetHeight, 1f - Mathf.Exp(-10f * dt));
-            var targetPos = Target.GetGlobalTransformInterpolated().Origin + Vector3.Up * _height;
-            GlobalPosition = GlobalPosition.Lerp(targetPos, 1f - Mathf.Exp(-FollowSharpness * dt));
+            GlobalPosition = Target.GetGlobalTransformInterpolated().Origin + Vector3.Up * _height;
         }
 
+        var basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(Pitch), Mathf.DegToRad(Yaw), 0));
         Rotation = new Vector3(0, Mathf.DegToRad(Yaw), 0);
-        _pitchPivot.Rotation = new Vector3(Mathf.DegToRad(Pitch), 0, 0);
 
         var t = 1f - Mathf.Exp(-ZoomSpeed * dt);
         _sideSmoothed = Mathf.Lerp(_sideSmoothed, _side, 1f - Mathf.Exp(-ShoulderSwapSharpness * dt));
-        var shoulder = Aiming ? AimShoulderOffset : ShoulderOffset;
-        // Negative length isn't allowed, so flip the arm's direction for the left shoulder.
-        _shoulderArm.RotationDegrees = new Vector3(0, _sideSmoothed >= 0 ? 90 : -90, 0);
-        _backArm.RotationDegrees = new Vector3(0, _sideSmoothed >= 0 ? -90 : 90, 0);
-        _shoulderArm.SpringLength = shoulder * Mathf.Abs(_sideSmoothed);
-        _backArm.SpringLength = Mathf.Lerp(_backArm.SpringLength, Aiming ? AimDistance : Distance, t);
+        _distanceSmoothed = Mathf.Lerp(_distanceSmoothed, Aiming ? AimDistance : Distance, t);
         _camera.Fov = Mathf.Lerp(_camera.Fov, Aiming ? AimFov : Fov, t);
+
+        // 1) out to the shoulder, 2) back from the shoulder. Each leg is swept with a
+        // sphere; the camera snaps in instantly when blocked and eases back out, so
+        // grazing a ceiling or doorframe doesn't make it jitter.
+        var pivot = GlobalPosition;
+        var shoulderDir = basis.X * Mathf.Sign(_sideSmoothed == 0 ? 1 : _sideSmoothed);
+        var shoulderWanted = (Aiming ? AimShoulderOffset : ShoulderOffset) * Mathf.Abs(_sideSmoothed);
+        _shoulderLength = Approach(_shoulderLength, Sweep(pivot, shoulderDir, shoulderWanted), dt);
+        var shoulder = pivot + shoulderDir * _shoulderLength;
+
+        var back = basis.Z; // camera looks along -Z, so +Z is behind
+        _backLength = Approach(_backLength, Sweep(shoulder, back, _distanceSmoothed), dt);
+        _camera.GlobalTransform = new Transform3D(basis, shoulder + back * _backLength);
     }
+
+    /// <summary>Free distance along a direction before the probe sphere would touch the world.</summary>
+    private float Sweep(Vector3 from, Vector3 direction, float length)
+    {
+        if (length <= 0.001f)
+            return 0f;
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = _probe,
+            Transform = new Transform3D(Basis.Identity, from),
+            Motion = direction * length,
+            CollisionMask = 1,
+        };
+        var space = GetWorld3D().DirectSpaceState;
+        var result = space.CastMotion(query);
+        // [safe, unsafe] fractions; 1 = unobstructed.
+        return result.Length > 0 ? Mathf.Clamp(result[0], 0f, 1f) * length : length;
+    }
+
+    private float Approach(float current, float allowed, float dt) =>
+        allowed < current ? allowed : Mathf.Lerp(current, allowed, 1f - Mathf.Exp(-ReturnSpeed * dt));
 
     /// <summary>Distance from the camera to a point (e.g. to hide the character when too close).</summary>
     public float DistanceTo(Vector3 point) => _camera.GlobalPosition.DistanceTo(point);

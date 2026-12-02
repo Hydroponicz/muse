@@ -37,6 +37,7 @@ public partial class PlayerCharacter : CharacterBody3D
     private MeshInstance3D _laser = null!;
     private MeshInstance3D _laserDot = null!;
     private float _visualStepOffset;
+    private float _timeSinceFloor;
     private Vector3 _spawn;
     private readonly List<IDisposable> _debugCommands = new();
     private float _gravity;
@@ -162,6 +163,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Velocity = new Vector3(v.X, vertical, v.Y);
         TryStepUp(dt);
         MoveAndSlide();
+        _timeSinceFloor = IsOnFloor() ? 0f : _timeSinceFloor + dt;
 
         UpdateStanceShape(dt);
         UpdateFacing(aiming, dt);
@@ -195,7 +197,8 @@ public partial class PlayerCharacter : CharacterBody3D
     /// </summary>
     private void TryStepUp(float dt)
     {
-        if (!IsOnFloor())
+        // Allow a moment of grace: riding over a step's edge briefly isn't "on the floor".
+        if (_timeSinceFloor > 0.2f)
             return;
         var horizontal = new Vector3(Velocity.X, 0, Velocity.Z);
         if (horizontal.LengthSquared() < 0.01f)
@@ -227,6 +230,7 @@ public partial class PlayerCharacter : CharacterBody3D
         if (rise <= 0.01f || rise > StepHeight + 0.01f)
             return;
         GlobalPosition += Vector3.Up * rise;
+        Velocity = new Vector3(Velocity.X, 0, Velocity.Z);
         _visualStepOffset -= rise;
     }
 
@@ -314,6 +318,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Camera", "Distance", () => cam.Distance, v => cam.Distance = v, 1f, 8f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Aim distance", () => cam.AimDistance, v => cam.AimDistance = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Camera", "Shoulder offset", () => cam.ShoulderOffset, v => cam.ShoulderOffset = v, 0f, 1.5f, 0.05f));
+        Add(DebugCommand.Slider("Camera", "Return speed", () => cam.ReturnSpeed, v => cam.ReturnSpeed = v, 1f, 20f, 0.5f, "How fast the camera eases back out after being pushed in by walls/ceilings"));
         Add(DebugCommand.Slider("Camera", "Shoulder swap speed", () => cam.ShoulderSwapSharpness, v => cam.ShoulderSwapSharpness = v, 1f, 20f, 0.5f));
         Add(DebugCommand.Slider("Camera", "Field of view", () => cam.Fov, v => cam.Fov = v, 40f, 100f, 1f));
         Add(DebugCommand.Slider("Camera", "Aim field of view", () => cam.AimFov, v => cam.AimFov = v, 25f, 90f, 1f));

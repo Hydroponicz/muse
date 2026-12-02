@@ -97,6 +97,49 @@ public partial class MovementTestLevel : Node3D
 
     private void Next() { _step++; _t = 0; }
 
+    private float _stallTime, _worstStall;
+    private Vector3 _lastPos;
+
+    private void StartStairRun(Vector3 from, string action, float strength, string? extra)
+    {
+        ReleaseAll();
+        Input.ActionRelease(GameActions.MoveRight);
+        Teleport(from);
+        Input.ActionPress(action, strength);
+        if (extra != null)
+            Input.ActionPress(extra, 0.5f);
+        _stallTime = _worstStall = 0;
+        _maxY = 0;
+        _lastPos = from;
+        _step++;
+        _t = 0;
+    }
+
+    /// <summary>Returns true when the run is over (and records the result).</summary>
+    private bool StairRun(string name, bool climbing)
+    {
+        var dt = (float)GetPhysicsProcessDeltaTime();
+        var pos = _player.GlobalPosition;
+        var flatSpeed = new Vector2(pos.X - _lastPos.X, pos.Z - _lastPos.Z).Length() / dt;
+        _lastPos = pos;
+        _maxY = Mathf.Max(_maxY, pos.Y);
+        var onStairs = pos.Z > 3.3f && pos.Z < 6.7f;
+        if (_t > 0.4f && onStairs && flatSpeed < 0.3f)
+            _stallTime += dt;
+        else
+            _stallTime = 0;
+        _worstStall = Mathf.Max(_worstStall, _stallTime);
+
+        var done = climbing ? (pos.Z > 6.9f || _t > 15f) : (pos.Z < 3.0f || _t > 15f);
+        if (!done)
+            return false;
+        var reached = climbing ? _maxY > 1.5f : pos.Y < 0.2f;
+        Check(reached && _worstStall < 0.15f, $"{name}: reached={reached} worst stall {_worstStall:0.00}s");
+        ReleaseAll();
+        Input.ActionRelease(GameActions.MoveRight);
+        return true;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_selfTest)
@@ -151,7 +194,28 @@ public partial class MovementTestLevel : Node3D
                     break;
                 Check(_maxY > 1.5f, $"climbed stairs to y={_maxY:0.00}");
                 ReleaseAll();
-                Next();
+                _step = 20; _t = 0; // stair stall tests, then back to 7
+                break;
+
+            // Stair stall tests: slow walk up, diagonal up, walk down. A stall = the
+            // character barely moving for 0.15 s while the stick is held.
+            case 20 when _t > 0.2f:
+                StartStairRun(new Vector3(-6, 0.05f, 2.4f), GameActions.MoveBack, 0.45f, null);
+                break;
+            case 21:
+                if (StairRun("slow walk up stairs", climbing: true)) _step = 22;
+                break;
+            case 22:
+                StartStairRun(new Vector3(-6.8f, 0.05f, 2.6f), GameActions.MoveBack, 1f, GameActions.MoveRight);
+                break;
+            case 23:
+                if (StairRun("diagonal walk up stairs", climbing: true)) _step = 24;
+                break;
+            case 24:
+                StartStairRun(new Vector3(-6, 1.65f, 7.6f), GameActions.MoveForward, 1f, null);
+                break;
+            case 25:
+                if (StairRun("walk down stairs", climbing: false)) { _step = 7; _t = 0; }
                 break;
 
             // Tunnel: 1.3 m ceiling; must not be able to stand inside.
@@ -187,8 +251,23 @@ public partial class MovementTestLevel : Node3D
                 Next();
                 break;
 
-            // Mouse look turns the camera (only checkable when the mouse can be captured).
+            // Camera vs wall: back into the long wall (z = -16) with the camera behind;
+            // the lens must stay on the player's side and never inside the wall.
             case 13:
+                Teleport(new Vector3(-12, 0.05f, -17.2f));
+                Input.ActionPress(GameActions.MoveBack); // backs toward +Z, into the wall
+                Next();
+                break;
+            case 14 when _t > 1.0f:
+                var cam = _player.CameraRig.Camera.GlobalPosition;
+                var inside = GetWorld3D().DirectSpaceState.IntersectPoint(new PhysicsPointQueryParameters3D { Position = cam, CollisionMask = 1 }).Count > 0;
+                Check(!inside && cam.Z < -16.3f, $"camera stays out of the wall (z={cam.Z:0.00}, inside={inside})");
+                ReleaseAll();
+                Next();
+                break;
+
+            // Mouse look turns the camera (only checkable when the mouse can be captured).
+            case 15:
                 if (Input.MouseMode == Input.MouseModeEnum.Captured)
                 {
                     var before = _player.CameraRig.Yaw;
@@ -203,7 +282,7 @@ public partial class MovementTestLevel : Node3D
                 Next();
                 break;
 
-            case 14:
+            case 16:
                 GD.Print(_failures.Count == 0 ? "SELFTEST PASS" : "SELFTEST FAIL: " + string.Join("; ", _failures));
                 GetTree().Quit(_failures.Count == 0 ? 0 : 1);
                 Next();
