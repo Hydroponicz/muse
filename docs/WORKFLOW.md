@@ -27,7 +27,10 @@ No feature branches. After a merge to `main`, work continues on `preview`.
 - Works with keyboard & mouse and with a gamepad, with correct button prompts.
 - Design doc updated if the feature changed the design.
 - For every major addition that needs playtesting: a checklist in `docs/playtests/`
-  for the director to verify in Godot **before moving to the next step**.
+  (and a GitHub issue with clickable boxes) for the director to verify in Godot
+  **before moving to the next step**.
+- When a playtest issue is closed, any **unchecked** items are copied into the
+  "Polish backlog & open concerns" issue (#3) so nothing is lost.
 
 ## CI (`.github/workflows/ci.yml`)
 

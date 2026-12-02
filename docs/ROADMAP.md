@@ -85,10 +85,8 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
 - Versus: a player runs an opposing PMC or takes over as the AI Director
 
 
-## Polish backlog (known, deliberately deferred)
-- Leg IK on stairs is jittery when jogging/sprinting up or down (fine when walking/standing).
-- Sprint ground contact limited by the meshy clip (~20% of stride with foot locking; real ~30%).
-- Animation quality: meshy clips are placeholders; director will source better animations later.
+## Polish backlog
+Tracked in the GitHub issue **"Polish backlog & open concerns"** (Hydroponicz/muse#3).
 
 ## Decisions pending (director to approve)
 - Mission type list (director researching real-world PMC work)
