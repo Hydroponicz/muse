@@ -10,13 +10,26 @@ playable build merged `preview → main`.
 - main / preview / feature branch workflow, design doc, roadmap
 
 ## M1 — "Walk the principal" (on-foot prototype, grey boxes)
-- Third-person character controller + over-the-shoulder camera
-- Shooting: hitscan weapons, aiming, reload, cover (basic)
-- VIP AI that follows the bodyguard, reacts to fire (crouch / flee to cover)
-- Hostile AI: spawn, approach, shoot, use cover
-- One grey-box street map; mission = get VIP from A to B alive
-- Win / lose screens
-- **Exit test:** is a 5-minute escort fun with cubes?
+Order is top to bottom. Each item is one `feature/*` branch → PR into `preview`.
+- 1.0 Input foundation: action map for KB&M + gamepads, device detection,
+  automatic button-prompt switching (KB&M, PlayStation, Xbox, generic).
+  Research spike: DualSense haptics / adaptive triggers / lightbar in Godot 4.7.
+- 1.1 Debug framework: controller-friendly debug menu + keyboard console.
+- 1.2 Third-person controller: walk, sprint, crouch, fluid movement.
+- 1.3 Over-the-shoulder camera: aim zoom, shoulder swap, wall collision.
+- 1.4 Placeholder rigged humanoid + animation set (needed for ragdolls).
+- 1.5 Health & damage incl. hit zones (head, torso, limbs) and explosions.
+- 1.6 Weapons v1: hitscan rifle + pistol, recoil, reload, ammo, data-driven stats,
+  rumble feedback. Max Payne 3–style weight as the target.
+- 1.7 Ragdolls & hit reactions v1 (GTA IV–style target).
+- 1.8 Snap-to-cover v1 (GTA-style): enter/exit, peek, blind fire, move between cover.
+- 1.9 Grey-box street map (2–3 blocks, ~3-minute route).
+- 1.10 VIP AI + commands (Follow, Hold, Get down); headshot/explosion = instant
+  death, other wounds = downed and bleeding out until stabilised.
+- 1.11 Enemy AI v1: advance, cover, shoot, target the VIP.
+- 1.12 Mission flow: hand-placed ambushes, win/lose, retry.
+- 1.13 Minimal UI: crosshair, ammo, health, VIP state, objective, prompts.
+- **Exit test:** is a 5-minute escort fun with grey boxes, on controller and KB&M?
 
 ## M2 — Dynamic missions (the roguelike core)
 - **AI Director v1** (top design priority): intensity tracking, threat budget,
@@ -25,7 +38,7 @@ playable build merged `preview → main`.
 - VIP personalities v1
 - Second mission type (e.g. hostage extraction) to prove mission types are modular
 - Intel phase v1: on-foot recon of the mission area, route choice, contingency plans
-- Squad: 2–4 friendly AI bodyguards with simple orders
+- Squad: 2–4 AI teammates with simple orders (reuses enemy AI from M1)
 - Injuries, bleed-out, and VIP health as a fail state
 - **Exit test:** play the same contract type 10 times; are the runs meaningfully different?
 

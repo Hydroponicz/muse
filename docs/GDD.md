@@ -35,6 +35,27 @@ across a world map.
   real PMC / security work). **Approved**, list of types TBD
 - Convoys and VIPs can be **ambushed** dynamically. **Approved**
 
+### 3.0 Combat feel
+- **Gunplay inspired by Max Payne 3**: weighty, punchy, cinematic shooting.
+  **Approved**
+- **Physics-driven ragdolls and hit reactions inspired by GTA IV**: bodies
+  react to where and how hard they are hit, stumble and fall believably.
+  **Approved**
+- **Snap-to-cover like GTA.** Movement and shooting outside of cover must
+  stay fluid. **Approved**
+- **VIP death.** A headshot or an explosion (bomb, rocket) kills the VIP
+  instantly and permanently. Other wounds down the VIP, who must be
+  stabilised before bleeding out. **Approved**
+
+### 3.0.1 Controls and input
+- Full support for **keyboard & mouse, PlayStation (DualSense/DualShock),
+  Xbox and Steam controllers**, plus other common gamepads. **Approved**
+- **Button prompts switch automatically** to the symbols of the device the
+  player is currently using. **Approved**
+- **DualSense features** (director plays on a USB-connected PS5
+  controller): rumble/haptics, and where technically possible adaptive
+  triggers and lightbar. **Approved**
+
 ### 3.1 What makes missions dynamic
 
 Mission variety comes from several systems layered together:
@@ -46,6 +67,7 @@ Mission variety comes from several systems layered together:
 - **VIP personalities.** Each client/VIP has traits that change how they
   behave under pressure (e.g. panicky, stubborn, secretive, celebrity).
   One input among many, not the only source of variety. **Approved**
+- **Squad of AI teammates.** Added once enemy AI exists (planned M2). **Approved**
 - **Pre-mission intel phase (advance recon).** Before mission day, the
   player physically walks the mission location, either as their own
   character with a team of scouts or by sending scouts alone. They can:

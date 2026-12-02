@@ -18,6 +18,14 @@ feature/<name>  ──PR──▶  preview  ──PR (release)──▶  main
 4. When `preview` has a set of features that are tested and playable, open a
    **release PR** `preview → main`, playtest it, merge, and tag (`v0.1.0`, …).
 
+## Definition of done (every feature)
+
+- CI green (tests + Godot build + headless boot).
+- Rules logic in `Muse.Core` has unit tests.
+- **Relevant debug commands added**, usable from both keyboard and controller.
+- Works with keyboard & mouse and with a gamepad, with correct button prompts.
+- Design doc updated if the feature changed the design.
+
 ## CI (`.github/workflows/ci.yml`)
 
 1. **Core logic tests** — `dotnet test` on `Muse.Core` (pure C#, no engine).
