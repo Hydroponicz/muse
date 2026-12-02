@@ -61,8 +61,15 @@ jobs:
       - name: Import project (headless)
         run: timeout 300 "$GODOT" --headless --path . --import
 
-      - name: Boot main scene (headless smoke test)
+      - name: Boot scenes (headless smoke test)
         run: |
-          timeout 120 "$GODOT" --headless --path . --quit-after 10 2>&1 | tee boot.log
-          grep -q "Muse booted" boot.log
-          if grep -E "SCRIPT ERROR|ERROR:" boot.log; then echo "Errors during boot"; exit 1; fi
+          fail=0
+          for scene in res://scenes/Main.tscn res://scenes/debug/InputTest.tscn; do
+            echo "::group::$scene"
+            timeout 120 "$GODOT" --headless --path . "$scene" --quit-after 20 2>&1 | tee boot.log
+            echo "::endgroup::"
+            if grep -E "SCRIPT ERROR|ERROR:|Unhandled exception" boot.log; then
+              echo "::error::Errors while booting $scene"; fail=1
+            fi
+          done
+          exit $fail

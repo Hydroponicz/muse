@@ -10,6 +10,17 @@ config/description="Third-person roguelike PMC bodyguard / VIP escort shooter."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
+[autoload]
+
+InputDevices="*res://scripts/Input/InputDevices.cs"
+DevCommandLine="*res://scripts/Debug/DevCommandLine.cs"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+
 [dotnet]
 
 project/assembly_name="Muse"
