@@ -30,4 +30,12 @@ public sealed class MovementSettings
     public float SlideFriction { get; set; } = 7f;
     public float SlideSteering { get; set; } = 1.25f; // how much the stick can bend a slide (rad/s)
     public float SlideMaxDuration { get; set; } = 0.9f;
+
+    /// <summary>Crawling speed while prone.</summary>
+    public float ProneSpeed { get; set; } = 0.6f;
+    /// <summary>Holding crouch this long goes prone (from a crouch) or gets up (from prone).</summary>
+    public float ProneHoldSeconds { get; set; } = 0.35f;
+    public float GoingProneSeconds { get; set; } = 1.0f;
+    public float GetUpSeconds { get; set; } = 1.2f;
+    public float GetUpToCrouchSeconds { get; set; } = 0.8f;
 }

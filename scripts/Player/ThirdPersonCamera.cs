@@ -24,12 +24,14 @@ public partial class ThirdPersonCamera : Node3D
     public float AimFov { get; set; } = 52f;
     public float StandingHeight { get; set; } = 1.6f;
     public float CrouchHeight { get; set; } = 1.0f;
+    public float ProneHeight { get; set; } = 0.6f;
     public float ZoomSpeed { get; set; } = 10f;
     public float FollowSharpness { get; set; } = 18f;
 
     public Node3D? Target { get; set; }
     public bool Aiming { get; set; }
     public bool Crouched { get; set; }
+    public bool Prone { get; set; }
 
     public float Yaw { get; private set; }
     public float Pitch { get; private set; } = -10f;
@@ -122,7 +124,7 @@ public partial class ThirdPersonCamera : Node3D
         {
             // Horizontally locked to the character (a trailing pivot could end up
             // inside a wall the character backs into); only height is smoothed.
-            var targetHeight = Crouched ? CrouchHeight : StandingHeight;
+            var targetHeight = Prone ? ProneHeight : Crouched ? CrouchHeight : StandingHeight;
             _height = Mathf.Lerp(_height, targetHeight, 1f - Mathf.Exp(-10f * dt));
             GlobalPosition = Target.GetGlobalTransformInterpolated().Origin + Vector3.Up * _height;
         }

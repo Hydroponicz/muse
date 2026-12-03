@@ -22,11 +22,14 @@ public partial class PlayerCharacter : CharacterBody3D
 {
     public const float StandingHeight = 1.8f;
     public const float CrouchHeight = 1.1f;
+    public const float ProneHeight = 0.5f;
+    public const float ProneRadius = 0.25f;
     public const float Radius = 0.35f;
 
     public MovementModel Movement { get; } = new(new MovementSettings());
     public ThirdPersonCamera CameraRig { get; private set; } = null!;
     public float TurnSpeed { get; set; } = 12f; // rad/s toward movement direction
+    public float ProneTurnSpeed { get; set; } = 3f;
     public float StepHeight { get; set; } = 0.35f; // tallest step climbed without jumping (stairs, kerbs)
     public float HideWhenCameraCloserThan { get; set; } = 0.75f;
     public bool ShowDebug { get; set; }
@@ -69,6 +72,23 @@ public partial class PlayerCharacter : CharacterBody3D
     /// <summary>The player's own hitboxes (excluded from the player's own shots).</summary>
     public System.Collections.Generic.IEnumerable<HitBox> Rigs => HitBoxes?.Boxes ?? System.Array.Empty<HitBox>();
     private ShapeCast3D _headroom = null!;
+    private ShapeCast3D _crouchRoom = null!;
+    // Reused by the step climb (per-frame allocations leak warnings at exit).
+    private readonly KinematicCollision3D _stepBlocked = new(), _stepUp = new(), _stepDown = new();
+    /// <summary>Lying body (prone): a long low capsule from the hands to the feet.</summary>
+    private CollisionShape3D _proneBody = null!;
+    private readonly PhysicsShapeQueryParameters3D _proneQuery = new() { Shape = new BoxShape3D { Size = new Vector3(0.5f, 0.3f, 1.75f) }, CollisionMask = 1 };
+
+    /// <summary>0 standing / crouching, 1 lying prone; eases through going prone and getting up.</summary>
+    public float ProneAmount => Movement.Stance switch
+    {
+        Stance.Prone => 1f,
+        Stance.GoingProne => Mathf.Clamp(Movement.StanceTime / Mathf.Max(Movement.TransitionSeconds, 0.01f), 0f, 1f),
+        Stance.GettingUp => 1f - Mathf.Clamp(Movement.StanceTime / Mathf.Max(Movement.TransitionSeconds, 0.01f), 0f, 1f),
+        _ => 0f,
+    };
+    /// <summary>The body is on the ground (the lying collision shape is used).</summary>
+    public bool Lying => ProneAmount > 0.5f;
     private Label3D _debugLabel = null!;
     private MeshInstance3D _laser = null!;
     private StandardMaterial3D _laserMaterial = null!;
@@ -149,6 +169,25 @@ public partial class PlayerCharacter : CharacterBody3D
             Enabled = true,
         };
         AddChild(_headroom);
+        // Room to get up from prone to a crouch.
+        _crouchRoom = new ShapeCast3D
+        {
+            Shape = new SphereShape3D { Radius = ProneRadius * 1.1f },
+            Position = Vector3.Up * (ProneRadius * 1.2f),
+            TargetPosition = Vector3.Up * (CrouchHeight - ProneRadius * 2.4f + 0.02f),
+            CollisionMask = 1,
+            Enabled = true,
+        };
+        AddChild(_crouchRoom);
+        _proneBody = new CollisionShape3D
+        {
+            Name = "ProneBody",
+            Shape = new CapsuleShape3D { Radius = 0.18f, Height = 1.75f },
+            Position = Vector3.Up * 0.2f,
+            RotationDegrees = new Vector3(90, 0, 0), // capsule axis along the body (forward / back)
+            Disabled = true,
+        };
+        AddChild(_proneBody);
 
         _debugLabel = new Label3D
         {
@@ -223,8 +262,11 @@ public partial class PlayerCharacter : CharacterBody3D
             SprintHeld = Input.IsActionPressed(GameActions.Sprint),
             SprintPressed = Input.IsActionJustPressed(GameActions.Sprint),
             CrouchPressed = Input.IsActionJustPressed(GameActions.Crouch),
+            CrouchHeld = Input.IsActionPressed(GameActions.Crouch),
             Aiming = aiming,
-            CanStand = !_headroom.IsColliding(),
+            CanStand = !_headroom.IsColliding() && (!Movement.IsProneOrTransition || !_crouchRoom.IsColliding()),
+            CanCrouch = !_crouchRoom.IsColliding(),
+            CanProne = RoomToLie(Rotation.Y),
             Facing = aiming ? new Vec2(CameraRig.FlatForward.X, CameraRig.FlatForward.Z) : default,
         }, dt);
 
@@ -240,6 +282,7 @@ public partial class PlayerCharacter : CharacterBody3D
 
         CameraRig.Aiming = aimHeld; // zoom only when actually aiming
         CameraRig.Crouched = Movement.Stance != Stance.Standing;
+        CameraRig.Prone = Lying;
 
         if (_debugLabel.Visible = ShowDebug)
             _debugLabel.Text = $"{Movement.StateLabel}{(aiming ? " · Aiming" : "")}\n{Movement.Speed:0.0} m/s" +
@@ -278,6 +321,8 @@ public partial class PlayerCharacter : CharacterBody3D
         var local = GlobalBasis.Inverse() * new Vector3(Velocity.X, 0, Velocity.Z);
         _model.LocalVelocity = new Vector2(local.X, -local.Z);
         _model.Directional = (Input.IsActionPressed(GameActions.Aim) || (Weapons?.Pointing ?? false)) && Movement.Stance == Stance.Standing;
+        _model.TransitionSeconds = Movement.TransitionSeconds;
+        _model.GetUpToCrouch = Movement.GetUpTarget == Stance.Crouching;
         _model.SlideDuration = Movement.Settings.SlideMaxDuration;
         _model.Lifeless = Health.Model.IsDead;
         _model.Stance = !Health.Model.IsAlive ? ModelStance.Down
@@ -286,6 +331,9 @@ public partial class PlayerCharacter : CharacterBody3D
             {
                 Stance.Crouching => ModelStance.Crouch,
                 Stance.Sliding => ModelStance.Slide,
+                Stance.GoingProne => ModelStance.GoingProne,
+                Stance.Prone => ModelStance.Prone,
+                Stance.GettingUp => ModelStance.GettingUp,
                 _ => ModelStance.Stand,
             };
     }
@@ -324,12 +372,12 @@ public partial class PlayerCharacter : CharacterBody3D
         var motion = horizontal * dt;
         var start = GlobalTransform;
 
-        var blocked = new KinematicCollision3D();
+        var blocked = _stepBlocked;
         if (!TestMove(start, motion, blocked) || blocked.GetNormal().Y > 0.7f)
             return; // not blocked, or it's a walkable slope
 
         var raised = start;
-        var up = new KinematicCollision3D();
+        var up = _stepUp;
         raised.Origin += TestMove(start, Vector3.Up * StepHeight, up) ? up.GetTravel() : Vector3.Up * StepHeight;
 
         // Probe a short way forward (not so far that we hit the *next* step's riser).
@@ -339,7 +387,7 @@ public partial class PlayerCharacter : CharacterBody3D
 
         var over = raised;
         over.Origin += probe;
-        var down = new KinematicCollision3D();
+        var down = _stepDown;
         // The capsule's rounded bottom may land on the step's edge, so accept any upward-facing contact.
         if (!TestMove(over, Vector3.Down * (StepHeight + 0.05f), down) || down.GetNormal().Y < 0.3f)
             return; // nothing to stand on
@@ -396,12 +444,26 @@ public partial class PlayerCharacter : CharacterBody3D
 
     private void UpdateStanceShape(float dt)
     {
-        var targetHeight = Movement.Stance == Stance.Standing ? StandingHeight : CrouchHeight;
-        var h = Mathf.Lerp(_capsule.Height, targetHeight, 1f - Mathf.Exp(-20f * dt));
+        var lying = Lying;
+        var upright = Movement.Stance == Stance.GettingUp ? Movement.GetUpTarget : Movement.Stance;
+        var targetHeight = lying ? ProneHeight : upright == Stance.Standing ? StandingHeight : CrouchHeight;
+        var targetRadius = lying ? ProneRadius : Radius;
+        var k = 1f - Mathf.Exp(-20f * dt);
+        _capsule.Radius = Mathf.Lerp(_capsule.Radius, targetRadius, k);
+        var h = Mathf.Max(Mathf.Lerp(_capsule.Height, targetHeight, k), _capsule.Radius * 2f);
         _capsule.Height = h;
         _collision.Position = Vector3.Up * h / 2f;
+        _proneBody.Disabled = !lying;
         // Grey-box capsule squashes; the soldier crouches through animation.
-        _capsuleVisual.Scale = new Vector3(1, h / StandingHeight, 1);
+        _capsuleVisual.Scale = new Vector3(_capsule.Radius / Radius, h / StandingHeight, _capsule.Radius / Radius);
+    }
+
+    /// <summary>Is there room for the lying body at this heading (nothing within its length)?</summary>
+    private bool RoomToLie(float yaw)
+    {
+        _proneQuery.Transform = new Transform3D(Basis.FromEuler(new Vector3(0, yaw, 0)), GlobalPosition + Vector3.Up * 0.27f);
+        _proneQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        return GetWorld3D().DirectSpaceState.IntersectShape(_proneQuery, 1).Count == 0;
     }
 
     private void UpdateFacing(bool aiming, float dt)
@@ -413,9 +475,18 @@ public partial class PlayerCharacter : CharacterBody3D
             facing = new Vector3(Velocity.X, 0, Velocity.Z).Normalized();
         else
             return;
+        if (Movement.Stance is Stance.GoingProne or Stance.GettingUp)
+            return; // no turning while getting down or up
         var targetYaw = Mathf.Atan2(-facing.X, -facing.Z);
         var speed = aiming ? TurnSpeed * 2f : TurnSpeed;
-        Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-speed * dt)), 0);
+        var prone = Movement.Stance == Stance.Prone;
+        if (prone)
+            speed = aiming ? ProneTurnSpeed * 2f : ProneTurnSpeed; // lying: turn slowly
+        var yaw = Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-speed * dt));
+        // Lying, the body is long: don't swing it into a wall.
+        if (prone && !RoomToLie(yaw) && RoomToLie(Rotation.Y))
+            return;
+        Rotation = new Vector3(0, yaw, 0);
     }
 
     private void RegisterDebugCommands()
@@ -452,6 +523,16 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Movement", "Acceleration", () => s.Acceleration, v => s.Acceleration = v, 2f, 60f, 1f));
         Add(DebugCommand.Slider("Movement", "Deceleration", () => s.Deceleration, v => s.Deceleration = v, 2f, 60f, 1f));
         Add(DebugCommand.Slider("Movement", "Turn speed", () => TurnSpeed, v => TurnSpeed = v, 2f, 40f, 1f));
+        Add(DebugCommand.Slider("Prone", "Crawl speed", () => s.ProneSpeed, v => s.ProneSpeed = v, 0.2f, 2f, 0.05f));
+        Add(DebugCommand.Slider("Prone", "Turn speed while prone", () => ProneTurnSpeed, v => ProneTurnSpeed = v, 0.5f, 12f, 0.5f));
+        Add(DebugCommand.Slider("Prone", "Hold time to go prone", () => s.ProneHoldSeconds, v => s.ProneHoldSeconds = v, 0.15f, 1f, 0.05f, "How long Crouch is held to go prone / get up"));
+        Add(DebugCommand.Slider("Prone", "Going prone seconds", () => s.GoingProneSeconds, v => s.GoingProneSeconds = v, 0.4f, 2.5f, 0.05f));
+        Add(DebugCommand.Slider("Prone", "Getting up seconds", () => s.GetUpSeconds, v => s.GetUpSeconds = v, 0.4f, 2.5f, 0.05f));
+        Add(DebugCommand.Slider("Prone", "Getting up to crouch seconds", () => s.GetUpToCrouchSeconds, v => s.GetUpToCrouchSeconds = v, 0.3f, 2f, 0.05f));
+        Add(DebugCommand.Slider("Prone", "Blend time", () => _model.ProneCrossFade, v => _model.ProneCrossFade = v, 0f, 1f, 0.05f, "Blend in and out of the going prone / getting up clips"));
+        Add(DebugCommand.Action("Prone", "Go prone now", () => Movement.ForceStance(Stance.Prone), "Lie down instantly (skips the animation)"));
+        Add(DebugCommand.Action("Prone", "Stand up now", () => Movement.ForceStance(Stance.Standing)));
+        Add(DebugCommand.Action("Prone", "Show room-to-lie check", () => GD.Print($"[Prone] room to lie down here: {RoomToLie(Rotation.Y)}, room to crouch: {!_crouchRoom.IsColliding()}, room to stand: {!_headroom.IsColliding()}")));
         Add(DebugCommand.Slider("Movement", "Slide start speed", () => s.SlideStartSpeed, v => s.SlideStartSpeed = v, 3f, 14f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Slide friction", () => s.SlideFriction, v => s.SlideFriction = v, 1f, 20f, 0.5f));
         Add(DebugCommand.Slider("Movement", "Slide max duration", () => s.SlideMaxDuration, v => s.SlideMaxDuration = v, 0.2f, 2f, 0.05f));

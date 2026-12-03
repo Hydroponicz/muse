@@ -28,8 +28,14 @@ public static class SoldierClips
     public const string GoingDown = "going_down";
     public const string Downed = "downed";
     public const string Stabilise = "stabilise";
+    public const string GoingProne = "going_prone";
+    public const string ProneIdle = "prone_idle";
+    public const string ProneCrawl = "prone_crawl";
+    public const string ExitingProne = "exiting_prone";
 
     private const string Dir = "res://assets/animations/soldier/";
+    /// <summary>Crawl clip's authored pace (m/s), measured from the hand plants.</summary>
+    public const float ProneCrawlNative = 0.6f;
 
     // Clips are optional: each is used automatically once its file exists.
     public static IReadOnlyList<ClipInfo> All { get; } = new ClipInfo[]
@@ -47,6 +53,11 @@ public static class SoldierClips
         new(GoingDown, Dir + "going_down.glb", Loop: false),
         new(Downed, Dir + "downed.glb", Loop: true),
         new(Stabilise, Dir + "stabilise.glb", Loop: true),
+        // Prone: drop down (one-shot, ends in a push-up: blends into the idle), lie, crawl, get up.
+        new(GoingProne, Dir + "going_prone.glb", Loop: false),
+        new(ProneIdle, Dir + "prone_idle.glb", Loop: true),
+        new(ProneCrawl, Dir + "prone_crawl.glb", Loop: true, NativeSpeed: ProneCrawlNative),
+        new(ExitingProne, Dir + "exiting_prone.glb", Loop: false),
         // Directional set, used while aiming (facing the camera, moving any direction).
         // Retimed so every directional clip has a 1.0 s stride starting on a left-foot plant
         // (tools/blender/retime_animation.py), so they can be blended in step.

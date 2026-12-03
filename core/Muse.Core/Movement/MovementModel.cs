@@ -7,6 +7,12 @@ public enum Stance
     Standing,
     Crouching,
     Sliding,
+    /// <summary>Dropping to the ground (timed, no movement).</summary>
+    GoingProne,
+    /// <summary>Lying on the belly: crawls slowly, can't sprint.</summary>
+    Prone,
+    /// <summary>Getting up from prone to <see cref="MovementModel.GetUpTarget"/> (timed, no movement).</summary>
+    GettingUp,
 }
 
 public enum SprintMode
@@ -25,9 +31,15 @@ public struct MoveInput
     public bool SprintHeld;
     public bool SprintPressed;
     public bool CrouchPressed;
+    /// <summary>Crouch button is down (tap = crouch / stand, hold = prone / get up).</summary>
+    public bool CrouchHeld;
     public bool Aiming;
     /// <summary>False when something is overhead and standing up would clip.</summary>
     public bool CanStand;
+    /// <summary>Room to lie down (nothing in the way of the body along the facing).</summary>
+    public bool CanProne;
+    /// <summary>Room to get up to a crouch from prone.</summary>
+    public bool CanCrouch;
     /// <summary>Direction the character faces (unit, world X/Z as X/Y). Used while aiming to limit
     /// sideways and backward speed. Zero = no limit.</summary>
     public Vector2 Facing;
@@ -51,6 +63,23 @@ public sealed class MovementModel
 
     private bool _sprintLatched;
 
+    /// <summary>Time in the current stance (s).</summary>
+    public float StanceTime { get; private set; }
+    /// <summary>Stance reached when <see cref="Stance.GettingUp"/> finishes.</summary>
+    public Stance GetUpTarget { get; private set; } = Stance.Standing;
+    /// <summary>Duration of the current timed transition (going prone / getting up).</summary>
+    public float TransitionSeconds => Stance switch
+    {
+        Stance.GoingProne => Settings.GoingProneSeconds,
+        Stance.GettingUp => GetUpTarget == Stance.Crouching ? Settings.GetUpToCrouchSeconds : Settings.GetUpSeconds,
+        _ => 0f,
+    };
+    public bool IsProneOrTransition => Stance is Stance.GoingProne or Stance.Prone or Stance.GettingUp;
+
+    private float _crouchHeldTime;
+    private bool _holdUsed;        // this press already did its hold action
+    private Stance _pressStance;   // stance when the crouch button went down
+
     public float Speed => Velocity.Length();
 
     /// <summary>Below this speed (m/s) the character counts as standing still.</summary>
@@ -60,6 +89,9 @@ public sealed class MovementModel
     public string StateLabel => Stance switch
     {
         Stance.Sliding => "Sliding",
+        Stance.GoingProne => "Going prone",
+        Stance.GettingUp => "Getting up",
+        Stance.Prone => Speed > StillSpeed ? "Crawling" : "Prone",
         Stance.Crouching => Speed > StillSpeed ? "Crouch walking" : "Crouching",
         _ when IsSprinting => "Sprinting",
         _ => Speed > StillSpeed ? "Walking" : "Standing",
@@ -73,8 +105,9 @@ public sealed class MovementModel
         var magnitude = Math.Clamp(input.Direction.Length(), 0f, 1f);
         var direction = magnitude > 0.001f ? Vector2.Normalize(input.Direction) : Vector2.Zero;
 
+        StanceTime += dt;
         UpdateSprint(input, magnitude);
-        UpdateStance(input);
+        UpdateStance(input, dt);
 
         if (Stance == Stance.Sliding)
         {
@@ -102,31 +135,91 @@ public sealed class MovementModel
         {
             _sprintLatched = input.SprintHeld;
         }
-        IsSprinting = _sprintLatched && !input.Aiming && magnitude > 0.2f && Stance != Stance.Sliding;
+        IsSprinting = _sprintLatched && !input.Aiming && magnitude > 0.2f && Stance is Stance.Standing or Stance.Crouching;
     }
 
-    private void UpdateStance(MoveInput input)
+    private void UpdateStance(MoveInput input, float dt)
     {
+        // Tap / hold of the crouch button.
+        var released = !input.CrouchHeld && _crouchHeldTime > 0f;
+        var tapped = released && !_holdUsed && _crouchHeldTime < Settings.ProneHoldSeconds;
+        if (input.CrouchPressed)
+        {
+            _pressStance = Stance;
+            _holdUsed = false;
+            _crouchHeldTime = 0f;
+        }
+        var held = input.CrouchHeld || input.CrouchPressed;
+        _crouchHeldTime = held ? _crouchHeldTime + dt : 0f;
+        var holdReached = held && !_holdUsed && _crouchHeldTime >= Settings.ProneHoldSeconds;
+        if (!held)
+            _holdUsed = false;
+
         switch (Stance)
         {
+            // Press: crouch at once (or slide out of a sprint); keep holding to go prone.
             case Stance.Standing when input.CrouchPressed:
                 if (IsSprinting && Speed >= Settings.SlideMinEntrySpeed)
                     StartSlide();
                 else
-                    Stance = Stance.Crouching;
+                    SetStance(Stance.Crouching);
                 break;
-            case Stance.Crouching when (input.CrouchPressed || IsSprinting) && input.CanStand:
-                Stance = Stance.Standing;
+            case Stance.Crouching when holdReached && input.CanProne:
+                _holdUsed = true;
+                SetStance(Stance.GoingProne);
+                break;
+            // Tap while crouched stands up (on release, so a hold can go prone instead).
+            case Stance.Crouching when (tapped && _pressStance == Stance.Crouching || IsSprinting) && input.CanStand:
+                SetStance(Stance.Standing);
                 break;
             case Stance.Crouching:
                 IsSprinting = false; // can't sprint until there's room to stand
                 break;
+            case Stance.GoingProne when StanceTime >= Settings.GoingProneSeconds:
+                SetStance(Stance.Prone);
+                break;
+            // Prone: hold gets up to standing (a crouch if there's no headroom), a tap to a crouch.
+            case Stance.Prone when holdReached && (input.CanStand || input.CanCrouch):
+                _holdUsed = true;
+                StartGetUp(input.CanStand ? Stance.Standing : Stance.Crouching);
+                break;
+            case Stance.Prone when tapped && _pressStance == Stance.Prone && input.CanCrouch:
+                StartGetUp(Stance.Crouching);
+                break;
+            case Stance.GettingUp when StanceTime >= TransitionSeconds:
+                SetStance(GetUpTarget);
+                break;
         }
+        if (IsProneOrTransition)
+        {
+            IsSprinting = false;
+            _sprintLatched = false;
+        }
+    }
+
+    private void StartGetUp(Stance target)
+    {
+        GetUpTarget = target;
+        SetStance(Stance.GettingUp);
+    }
+
+    private void SetStance(Stance stance)
+    {
+        Stance = stance;
+        StanceTime = 0f;
+    }
+
+    /// <summary>Force a stance (debug / scripted), e.g. go prone instantly.</summary>
+    public void ForceStance(Stance stance)
+    {
+        SetStance(stance);
+        if (IsProneOrTransition)
+            Velocity = Vector2.Zero;
     }
 
     private void StartSlide()
     {
-        Stance = Stance.Sliding;
+        SetStance(Stance.Sliding);
         SlideTime = 0f;
         IsSprinting = false;
         _sprintLatched = false;
@@ -150,13 +243,13 @@ public sealed class MovementModel
         Velocity = heading * speed;
 
         if (SlideTime >= Settings.SlideMaxDuration || speed <= Settings.CrouchSpeed)
-            Stance = Stance.Crouching;
+            SetStance(Stance.Crouching);
     }
 
     private float TargetSpeed(float magnitude, bool aiming, Vector2 direction, Vector2 facing)
     {
         var speed = TargetSpeed(magnitude, aiming);
-        if (!aiming || facing.LengthSquared() < 0.5f || direction.LengthSquared() < 1e-6f)
+        if (speed <= 1e-4f || !aiming || facing.LengthSquared() < 0.5f || direction.LengthSquared() < 1e-6f)
             return speed;
         // Elliptical limit around the facing direction: full speed ahead, slower sideways/backward.
         var forward = Vector2.Dot(direction, facing);
@@ -172,6 +265,10 @@ public sealed class MovementModel
         // Smooth curve from tilt to speed: precise at small tilts, no sudden steps.
         var curve = MathF.Pow(magnitude, Settings.AnalogExponent);
         float speed;
+        if (Stance is Stance.GoingProne or Stance.GettingUp)
+            return 0f;
+        if (Stance == Stance.Prone)
+            return aiming ? 0f : Settings.ProneSpeed * curve; // aiming prone: turn only, no crawling
         if (Stance == Stance.Crouching)
             speed = Settings.CrouchSpeed * curve;
         else if (IsSprinting)

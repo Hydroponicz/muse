@@ -160,16 +160,140 @@ public class MovementModelTests
         Assert.Equal(Stance.Crouching, m.Stance);
     }
 
+    /// <summary>Quick press and release of crouch (a tap).</summary>
+    private static void Tap(MovementModel m, bool canStand = true, bool canProne = true)
+    {
+        m.Step(new MoveInput { CrouchPressed = true, CrouchHeld = true, CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+        m.Step(new MoveInput { CrouchHeld = true, CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+        m.Step(new MoveInput { CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+    }
+
+    /// <summary>Press and keep holding crouch for the given time, then release.</summary>
+    private static void Hold(MovementModel m, float seconds, bool canStand = true, bool canProne = true)
+    {
+        m.Step(new MoveInput { CrouchPressed = true, CrouchHeld = true, CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+        for (var t = Dt; t < seconds; t += Dt)
+            m.Step(new MoveInput { CrouchHeld = true, CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+        m.Step(new MoveInput { CanStand = canStand, CanCrouch = true, CanProne = canProne }, Dt);
+    }
+
+    private static void Wait(MovementModel m, float seconds, bool canStand = true)
+    {
+        for (var t = 0f; t < seconds; t += Dt)
+            m.Step(new MoveInput { CanStand = canStand, CanCrouch = true, CanProne = true }, Dt);
+    }
+
     [Fact]
     public void CannotStandUnderLowCeiling()
     {
         var m = new MovementModel(new MovementSettings());
-        m.Step(new MoveInput { CrouchPressed = true, CanStand = true }, Dt);
+        Tap(m);
         Assert.Equal(Stance.Crouching, m.Stance);
-        m.Step(new MoveInput { CrouchPressed = true, CanStand = false }, Dt);
+        Tap(m, canStand: false);
         Assert.Equal(Stance.Crouching, m.Stance);
-        m.Step(new MoveInput { CrouchPressed = true, CanStand = true }, Dt);
+        Tap(m);
         Assert.Equal(Stance.Standing, m.Stance);
+    }
+
+    [Fact]
+    public void TapCrouchesAtOnce_HoldGoesProne()
+    {
+        var m = new MovementModel(new MovementSettings());
+        m.Step(new MoveInput { CrouchPressed = true, CrouchHeld = true, CanStand = true, CanProne = true }, Dt);
+        Assert.Equal(Stance.Crouching, m.Stance); // no delay for the crouch
+        m = new MovementModel(new MovementSettings());
+        Hold(m, 0.5f);
+        Assert.Equal(Stance.GoingProne, m.Stance);
+        Wait(m, m.Settings.GoingProneSeconds + 0.05f);
+        Assert.Equal(Stance.Prone, m.Stance);
+    }
+
+    [Fact]
+    public void HoldFromCrouchGoesProne_TapStands()
+    {
+        var m = new MovementModel(new MovementSettings());
+        Tap(m);
+        Hold(m, 0.5f);
+        Assert.Equal(Stance.GoingProne, m.Stance);
+
+        var n = new MovementModel(new MovementSettings());
+        Tap(n);
+        Tap(n);
+        Assert.Equal(Stance.Standing, n.Stance);
+    }
+
+    [Fact]
+    public void NoRoomToLieDownStaysCrouched()
+    {
+        var m = new MovementModel(new MovementSettings());
+        Hold(m, 0.6f, canProne: false);
+        Assert.Equal(Stance.Crouching, m.Stance);
+    }
+
+    [Fact]
+    public void ProneHoldGetsUpToStanding_TapToCrouch()
+    {
+        var m = new MovementModel(new MovementSettings());
+        m.ForceStance(Stance.Prone);
+        Hold(m, 0.5f);
+        Assert.Equal(Stance.GettingUp, m.Stance);
+        Assert.Equal(Stance.Standing, m.GetUpTarget);
+        Wait(m, m.Settings.GetUpSeconds + 0.05f);
+        Assert.Equal(Stance.Standing, m.Stance);
+
+        m.ForceStance(Stance.Prone);
+        Tap(m);
+        Assert.Equal(Stance.GettingUp, m.Stance);
+        Assert.Equal(Stance.Crouching, m.GetUpTarget);
+        Wait(m, m.Settings.GetUpToCrouchSeconds + 0.05f);
+        Assert.Equal(Stance.Crouching, m.Stance);
+    }
+
+    [Fact]
+    public void ProneUnderLowCeilingGetsUpToCrouch()
+    {
+        var m = new MovementModel(new MovementSettings());
+        m.ForceStance(Stance.Prone);
+        Hold(m, 0.5f, canStand: false);
+        Assert.Equal(Stance.Crouching, m.GetUpTarget);
+    }
+
+    [Fact]
+    public void HoldingAfterGoingProneDoesNotGetStraightUp()
+    {
+        var m = new MovementModel(new MovementSettings());
+        Hold(m, 3f); // keep holding well past going prone
+        Wait(m, 1.5f);
+        Assert.Equal(Stance.Prone, m.Stance);
+    }
+
+    [Fact]
+    public void ProneCrawlsSlowly_NoSprint_NoCrawlWhileAiming()
+    {
+        var m = new MovementModel(new MovementSettings());
+        m.ForceStance(Stance.Prone);
+        var input = Forward();
+        input.SprintHeld = true;
+        input.CanCrouch = true;
+        Run(m, input, 1.5f);
+        Assert.False(m.IsSprinting);
+        Assert.Equal(m.Settings.ProneSpeed, m.Speed, 2);
+        input.Aiming = true;
+        input.Facing = new Vector2(0, 1);
+        Run(m, input, 1f);
+        Assert.Equal(0f, m.Speed, 2);
+        Assert.True(float.IsFinite(m.Velocity.X) && float.IsFinite(m.Velocity.Y)); // was NaN (0 / 0 in the aim limit)
+    }
+
+    [Fact]
+    public void NoMovementWhileGoingProne()
+    {
+        var m = new MovementModel(new MovementSettings());
+        var input = Forward();
+        Run(m, input, 1f);
+        m.ForceStance(Stance.GoingProne);
+        Run(m, input, 0.5f);
+        Assert.Equal(0f, m.Speed, 2);
     }
 
     [Fact]

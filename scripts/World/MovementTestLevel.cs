@@ -655,9 +655,13 @@ public partial class MovementTestLevel : Node3D
                 Next();
                 break;
             case 12 when _t > 0.1f:
+                Input.ActionRelease(GameActions.Crouch); // a tap stands up on release (a hold would go prone)
+                _step = 78; _t = 0;
+                break;
+            case 78 when _t > 0.1f:
                 Check(m.Stance == Muse.Core.Movement.Stance.Standing, $"stands after leaving tunnel {m.Stance}");
                 ReleaseAll();
-                Next();
+                _step = 13; _t = 0;
                 break;
 
             // Camera vs wall: back into the long wall (z = -16) with the camera behind;
@@ -756,7 +760,60 @@ public partial class MovementTestLevel : Node3D
                 Next();
                 break;
 
+            // Prone: hold crouch -> crouch at once, then prone; shoot and crawl prone; hold to get up.
             case 17:
+                ReleaseAll();
+                Teleport(new Vector3(25, 0.05f, 25));
+                Input.ActionPress(GameActions.Crouch);
+                _step = 80; _t = 0;
+                break;
+            case 80 when _t > 0.05f:
+                Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"crouch button: crouches at once ({m.Stance})");
+                _step = 81; _t = 0;
+                break;
+            case 81 when _t > 0.5f:
+                Check(m.Stance == Muse.Core.Movement.Stance.GoingProne, $"holding crouch: going prone ({m.Stance})");
+                _step = 82; _t = 0;
+                break;
+            case 82 when _t > 1.3f:
+                Input.ActionRelease(GameActions.Crouch);
+                Check(m.Stance == Muse.Core.Movement.Stance.Prone && _player.Lying, $"lying prone ({m.Stance}, lying={_player.Lying})");
+                _shotsBefore = _player.Weapons!.ShotsFired;
+                Input.ActionPress(GameActions.Fire);
+                _step = 83; _t = 0;
+                break;
+            case 83 when _t > 0.4f:
+                Input.ActionRelease(GameActions.Fire);
+                Check(_player.Weapons!.ShotsFired > _shotsBefore, $"can shoot while prone ({_player.Weapons!.ShotsFired - _shotsBefore} shots, {_player.Weapons!.LastResult})");
+                Check(m.Stance == Muse.Core.Movement.Stance.Prone, $"still prone after releasing crouch ({m.Stance})");
+                Input.ActionPress(GameActions.MoveForward);
+                _step = 84; _t = 0;
+                break;
+            case 84 when _t > 1.2f:
+                Check(m.StateLabel == "Crawling" && Mathf.Abs(m.Speed - m.Settings.ProneSpeed) < 0.15f, $"crawling at {m.Speed:0.00} m/s ({m.StateLabel})");
+                Input.ActionRelease(GameActions.MoveForward);
+                Input.ActionPress(GameActions.Crouch);
+                _step = 85; _t = 0;
+                break;
+            case 85 when _t > 0.6f:
+                Input.ActionRelease(GameActions.Crouch);
+                Check(m.Stance == Muse.Core.Movement.Stance.GettingUp && m.GetUpTarget == Muse.Core.Movement.Stance.Standing, $"holding crouch while prone: getting up ({m.Stance} -> {m.GetUpTarget})");
+                _step = 86; _t = 0;
+                break;
+            case 86 when _t > 1.5f:
+                Check(m.Stance == Muse.Core.Movement.Stance.Standing && !_player.Lying, $"back on the feet ({m.Stance})");
+                // No room to lie down: facing a wall right in front.
+                TeleportFacingWall();
+                Input.ActionPress(GameActions.Crouch);
+                _step = 87; _t = 0;
+                break;
+            case 87 when _t > 0.8f:
+                Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"no room to lie down at a wall: stays crouched ({m.Stance})");
+                ReleaseAll();
+                _step = 90; _t = 0;
+                break;
+
+            case 90:
                 GD.Print(_failures.Count == 0 ? "SELFTEST PASS" : "SELFTEST FAIL: " + string.Join("; ", _failures));
                 GetTree().Quit(_failures.Count == 0 ? 0 : 1);
                 Next();
@@ -824,7 +881,7 @@ public partial class MovementTestLevel : Node3D
         foreach (var (action, text) in new[]
                  {
                      (GameActions.Sprint, "Sprint"),
-                     (GameActions.Crouch, "Crouch  (while sprinting: slide)"),
+                     (GameActions.Crouch, "Tap: crouch / stand · Hold: prone / get up  (while sprinting: slide)"),
                      (GameActions.Aim, "Aim"),
                      (GameActions.SwapShoulder, "Swap shoulder"),
                      (GameActions.Fire, "Fire (rifle: full auto, pistol: semi-auto)"),

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Muse.Core.Combat;
+using Muse.Core.Movement;
 using Muse.Core.Debug;
 using Muse.Core.Input;
 using Muse.Debug;
@@ -158,7 +159,8 @@ public partial class PlayerWeapons : Node
         if (facingOk)
             _queuedShot = 0f;
         var trigger = facingOk && held;
-        var result = Active.Trigger(trigger, busy: !drawn || Switching || Holstered || Player.Movement.IsSprinting, obstructed: Obstructed);
+        var gettingDownOrUp = Player.Movement.Stance is Stance.GoingProne or Stance.GettingUp;
+        var result = Active.Trigger(trigger, busy: !drawn || Switching || Holstered || Player.Movement.IsSprinting || gettingDownOrUp, obstructed: Obstructed);
         switch (result)
         {
             case FireResult.Fired:
@@ -195,6 +197,8 @@ public partial class PlayerWeapons : Node
             : Player.Movement.IsSprinting ? CarryMode.Sprint
             : CarryMode.Ready;
         Rig.Reload = Active.Reloading ? Active.ReloadProgress : -1f;
+        Rig.Prone = Player.ProneAmount;
+        Rig.Crawling = Player.Movement.Stance == Stance.Prone && Player.Movement.Speed > 0.12f;
         Rig.ReloadFromEmpty = Active.ReloadFromEmpty;
         Rig.Kick = Mathf.MoveToward(Rig.Kick, 0f, dt * 9f);
 

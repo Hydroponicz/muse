@@ -78,6 +78,11 @@ public partial class WeaponRig : SkeletonModifier3D
     public bool ReloadFromEmpty { get; set; }
     /// <summary>Visual recoil (0..1, decays): weapon pushed back and muzzle up.</summary>
     public float Kick { get; set; }
+    /// <summary>0 = on the feet, 1 = lying prone (eases through going prone / getting up).</summary>
+    public float Prone { get; set; }
+    /// <summary>Crawling: the arms play the crawl clip and the weapon rides in the right hand.</summary>
+    public bool Crawling { get; set; }
+    private float _crawl;
     /// <summary>Hand IK on/off (debug).</summary>
     public bool HandIK { get; set; } = true;
     public float PoseSharpness { get; set; } = 14f;
@@ -125,12 +130,13 @@ public partial class WeaponRig : SkeletonModifier3D
             _weights[i] = Mathf.Lerp(_weights[i], i == (int)Mode ? 1f : 0f, k);
 
         var active = Active;
-        var aimW = _weights[(int)CarryMode.Aim] * (active != null ? active.Drawn : 0f);
+        var aimW = _weights[(int)CarryMode.Aim] * (active != null ? active.Drawn : 0f) * (1f - Prone);
+        _crawl = Mathf.MoveToward(_crawl, Crawling && Reload < 0f && Prone > 0.99f ? 1f : 0f, dt * 4f);
 
         // 1a. Bladed stance with a rifle: turn the chest a little to the right.
         if (active != null && active.IsRifle && RifleBlade > 0f)
         {
-            var bladeW = Smooth(active.Drawn);
+            var bladeW = Smooth(active.Drawn) * (1f - Prone);
             var upAxis = (toWorld.Basis.Inverse() * cu).Normalized();
             var yaw = -Mathf.DegToRad(RifleBlade) * bladeW * (1f - 0.5f * _weights[(int)CarryMode.Sprint]);
             RotateBoneGlobal(skeleton, _spineLow, new Quaternion(upAxis, yaw * 0.5f));
@@ -165,6 +171,12 @@ public partial class WeaponRig : SkeletonModifier3D
                 continue;
             }
             var hands = HandsPose(w, shoulderR, center, cf, cr, cu);
+            if (w == active && _crawl > 0.001f)
+            {
+                var held = InRightHand(skeleton, toWorld);
+                if (held.IsFinite())
+                    hands = Blend(hands, held, Smooth(_crawl));
+            }
             w.Root.GlobalTransform = Blend(holster, hands, t);
         }
 
@@ -177,8 +189,9 @@ public partial class WeaponRig : SkeletonModifier3D
             return;
         }
         var wb = active.Root.GlobalBasis.Orthonormalized();
-        var rightWeight = Mathf.Clamp(active.Drawn / 0.3f, 0f, 1f);
-        var leftWeight = Mathf.Clamp((active.Drawn - 0.8f) / 0.2f, 0f, 1f);
+        var free = 1f - Smooth(_crawl); // crawling: the clip moves the arms
+        var rightWeight = Mathf.Clamp(active.Drawn / 0.3f, 0f, 1f) * free;
+        var leftWeight = Mathf.Clamp((active.Drawn - 0.8f) / 0.2f, 0f, 1f) * free;
 
         // Right hand: palm against the right side of the grip, fingers forward-down along it.
         var rf = (wb * new Vector3(0, -0.5f, -0.85f)).Normalized();
@@ -241,6 +254,71 @@ public partial class WeaponRig : SkeletonModifier3D
 
     private Transform3D CarryPose(WeaponView w, CarryMode mode, Vector3 shoulderR, Vector3 center, Vector3 cf, Vector3 cr, Vector3 cu)
     {
+        if (Prone <= 0.001f)
+            return StandingPose(w, mode, shoulderR, center, cf, cr, cu);
+        var prone = PronePose(w, mode, shoulderR, center, cf, cr, cu);
+        return Prone >= 0.999f ? prone : Blend(StandingPose(w, mode, shoulderR, center, cf, cr, cu), prone, Smooth(Prone));
+    }
+
+    /// <summary>Lying prone: rifle stock at the shoulder pointing forward along the ground,
+    /// pistol held out in front of the face with both hands.</summary>
+    private Transform3D PronePose(WeaponView w, CarryMode mode, Vector3 shoulderR, Vector3 center, Vector3 cf, Vector3 cr, Vector3 cu)
+    {
+        Vector3 Dir(float downDeg, float leftDeg) =>
+            (new Basis(cu, Mathf.DegToRad(leftDeg)) * new Basis(cr, Mathf.DegToRad(-downDeg)) * cf).Normalized();
+        if (w.IsRifle)
+        {
+            var stock = shoulderR - cr * 0.04f + cf * 0.06f + cu * 0.02f;
+            var dir = mode switch
+            {
+                CarryMode.Aim => (AimPoint - stock).Normalized(),
+                CarryMode.High => Dir(-35f, 0f),
+                _ => Dir(6f, 4f),
+            };
+            var basis = Look(dir, cu);
+            return new Transform3D(basis, stock - basis * (w.Stock?.Position ?? new Vector3(0, 0.07f, 0.3f)));
+        }
+        Vector3 grip, pdir;
+        switch (mode)
+        {
+            case CarryMode.Aim:
+                pdir = (AimPoint - (center + cf * 0.4f)).Normalized();
+                grip = center + pdir * 0.4f;
+                break;
+            case CarryMode.High:
+                grip = center + cf * 0.22f + cu * 0.06f;
+                pdir = Dir(-30f, 0f);
+                break;
+            default:
+                grip = center + cf * 0.34f - cu * 0.06f;
+                pdir = Dir(10f, 0f);
+                break;
+        }
+        return new Transform3D(Look(pdir, cu), grip);
+    }
+
+    /// <summary>Weapon held in the animated right hand (grip in the palm, muzzle along the
+    /// fingers), the inverse of the hand placement used by the IK.</summary>
+    private Transform3D InRightHand(Skeleton3D skeleton, Transform3D toWorld)
+    {
+        var pose = skeleton.GetBoneGlobalPose(_rHand);
+        var r = pose.Basis.Orthonormalized() * _rHandRest.Inverse();
+        var f = (toWorld.Basis * (r * _rFingerRest)).Normalized();
+        var n = (toWorld.Basis * (r * Vector3.Down)).Normalized();
+        var x = -n;
+        f = (f - x * f.Dot(x)).Normalized();
+        var g = x.Cross(f).Normalized();
+        // IK: fingers = basis * (0, -0.5, -0.85), palm = basis * Left.
+        const float fy = -0.507f, fz = -0.862f;
+        var y = (fy * f + -fz * g).Normalized();
+        var z = (fz * f + fy * g).Normalized();
+        var wrist = toWorld * pose.Origin;
+        var grip = wrist + n * HandOutset + f * PalmLength;
+        return new Transform3D(new Basis(x, y, z), grip);
+    }
+
+    private Transform3D StandingPose(WeaponView w, CarryMode mode, Vector3 shoulderR, Vector3 center, Vector3 cf, Vector3 cr, Vector3 cu)
+    {
         Vector3 Dir(float downDeg, float leftDeg) =>
             (new Basis(cu, Mathf.DegToRad(leftDeg)) * new Basis(cr, Mathf.DegToRad(-downDeg)) * cf).Normalized();
 
@@ -296,12 +374,22 @@ public partial class WeaponRig : SkeletonModifier3D
     /// <summary>Rifle slung diagonally across the back; pistol in a holster on the right thigh.</summary>
     private Transform3D HolsterPose(Skeleton3D skeleton, Transform3D toWorld, WeaponView w, Vector3 cf, Vector3 cr, Vector3 cu)
     {
+        // The body's own frame: lying prone, its "up" (toward the head) is forward and its
+        // front faces the ground, so the holsters lie down with it.
+        if (Prone > 0.001f)
+        {
+            var pr = Smooth(Prone);
+            var bodyUp = cu.Slerp(cf, pr).Normalized();
+            var bodyFront = cf.Slerp(-cu, pr).Normalized();
+            cu = bodyUp; cf = bodyFront;
+        }
         if (w.IsRifle)
         {
             var back = toWorld * skeleton.GetBoneGlobalPose(_spineHigh).Origin;
             var dir = (-cu * 0.72f + cr * 0.62f).Normalized(); // muzzle down toward the right hip
             var basis = Look(dir, -cf);                          // top of the weapon faces backward
-            var mid = back - cf * 0.15f - cu * 0.08f;
+            var lie = Prone > 0.001f ? Smooth(Prone) : 0f;
+            var mid = back - cf * (0.15f - 0.11f * lie) - cu * 0.08f; // lying: closer to the back
             // Origin is the grip; put the middle of the weapon on the back.
             return new Transform3D(basis, mid - basis * new Vector3(0, 0.06f, -0.12f));
         }

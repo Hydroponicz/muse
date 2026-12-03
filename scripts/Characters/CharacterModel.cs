@@ -14,6 +14,12 @@ public enum ModelStance
     Down,
     /// <summary>Kneeling, treating a casualty.</summary>
     Treat,
+    /// <summary>Dropping to the ground (timed by <see cref="CharacterModel.TransitionSeconds"/>).</summary>
+    GoingProne,
+    /// <summary>Lying prone: idle / crawl blended by speed.</summary>
+    Prone,
+    /// <summary>Getting up from prone, to standing or (<see cref="CharacterModel.GetUpToCrouch"/>) a crouch.</summary>
+    GettingUp,
 }
 
 /// <summary>
@@ -51,6 +57,20 @@ public partial class CharacterModel : Node3D
 
     /// <summary>How long a slide lasts in gameplay; the slide clip is sped up/slowed to fit.</summary>
     public float SlideDuration { get; set; } = 0.9f;
+
+    /// <summary>Gameplay length of the current going-prone / getting-up transition.</summary>
+    public float TransitionSeconds { get; set; } = 1f;
+    public bool GetUpToCrouch { get; set; }
+    /// <summary>Share of each clip used: going prone is on the ground by the middle of its clip;
+    /// getting up reaches a crouch around the middle and standing near the end.</summary>
+    public const float GoingPronePortion = 0.55f, GetUpCrouchPortion = 0.5f, GetUpStandPortion = 0.92f;
+    /// <summary>Longer blend in and out of the prone transitions (the clips don't start / end
+    /// exactly in the neighbouring poses).</summary>
+    public float ProneCrossFade { get; set; } = 0.35f;
+    private float _goingProneLength, _exitingProneLength;
+    private bool _hasProne;
+    private readonly List<(float Speed, float Native)> _pronePoints = new();
+    private AnimationNodeTransition? _stanceNode;
 
     public Skeleton3D? Skeleton { get; private set; }
     public AnimationTree? Tree { get; private set; }
@@ -149,6 +169,17 @@ public partial class CharacterModel : Node3D
                 _downTime = 0f;
                 Tree.Set("parameters/down_shot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
             }
+            if (_hasProne)
+            {
+                if (Stance == ModelStance.GoingProne)
+                    Tree.Set("parameters/going_prone_seek/seek_request", 0.0);
+                if (Stance == ModelStance.GettingUp)
+                    Tree.Set("parameters/exiting_prone_seek/seek_request", 0.0);
+                var proneSwitch = Stance is ModelStance.GoingProne or ModelStance.Prone or ModelStance.GettingUp
+                                  || _appliedStance is ModelStance.GoingProne or ModelStance.Prone or ModelStance.GettingUp;
+                if (_stanceNode != null)
+                    _stanceNode.XfadeTime = proneSwitch ? ProneCrossFade : CrossFade;
+            }
             Tree.Set("parameters/stance/transition_request", StanceName(Stance));
             _appliedStance = Stance;
         }
@@ -159,6 +190,13 @@ public partial class CharacterModel : Node3D
         ApplyLocomotion("stand", _standPoints);
         ApplyDirectional((float)delta);
         ApplyLocomotion("crouch", _crouchPoints);
+        if (_hasProne)
+        {
+            ApplyLocomotion("prone", _pronePoints);
+            var secs = Mathf.Max(TransitionSeconds, 0.1f);
+            Tree.Set("parameters/going_prone_rate/scale", _goingProneLength * GoingPronePortion / secs);
+            Tree.Set("parameters/exiting_prone_rate/scale", _exitingProneLength * (GetUpToCrouch ? GetUpCrouchPortion : GetUpStandPortion) / secs);
+        }
     }
 
     private void ApplyLocomotion(string prefix, List<(float Speed, float Native)> points)
@@ -279,6 +317,10 @@ public partial class CharacterModel : Node3D
             library.AddAnimation(clip.Name, animation);
             if (clip.Name == SoldierClips.Slide)
                 _slideLength = (float)animation.Length;
+            if (clip.Name == SoldierClips.GoingProne)
+                _goingProneLength = (float)animation.Length;
+            if (clip.Name == SoldierClips.ExitingProne)
+                _exitingProneLength = (float)animation.Length;
             _loaded.Add(clip.Name);
             scene.Free();
         }
@@ -359,7 +401,24 @@ public partial class CharacterModel : Node3D
         if (_hasTreat)
             root.AddNode("treat_anim", new AnimationNodeAnimation { Animation = Clip(SoldierClips.Stabilise) });
 
-        var stance = new AnimationNodeTransition { XfadeTime = CrossFade };
+        // Prone: drop down (seeked to the start each time, timed to gameplay), lie / crawl, get up.
+        _hasProne = new[] { SoldierClips.GoingProne, SoldierClips.ProneIdle, SoldierClips.ExitingProne }.All(_loaded.Contains);
+        if (_hasProne)
+        {
+            root.AddNode("prone_blend", BuildLocomotion(new[] { SoldierClips.ProneIdle, SoldierClips.ProneCrawl }, _pronePoints));
+            root.AddNode("prone_rate", new AnimationNodeTimeScale());
+            root.ConnectNode("prone_rate", 0, "prone_blend");
+            foreach (var (node, clip) in new[] { ("going_prone", SoldierClips.GoingProne), ("exiting_prone", SoldierClips.ExitingProne) })
+            {
+                root.AddNode(node + "_anim", new AnimationNodeAnimation { Animation = Clip(clip) });
+                root.AddNode(node + "_seek", new AnimationNodeTimeSeek());
+                root.ConnectNode(node + "_seek", 0, node + "_anim");
+                root.AddNode(node + "_rate", new AnimationNodeTimeScale());
+                root.ConnectNode(node + "_rate", 0, node + "_seek");
+            }
+        }
+
+        var stance = _stanceNode = new AnimationNodeTransition { XfadeTime = CrossFade };
         foreach (var s in Enum.GetValues<ModelStance>())
             stance.AddInput(StanceName(s));
         root.AddNode("stance", stance);
@@ -368,6 +427,9 @@ public partial class CharacterModel : Node3D
         root.ConnectNode("stance", 2, "slide_rate");
         root.ConnectNode("stance", 3, _hasDown ? "down_rate" : "crouch_rate");
         root.ConnectNode("stance", 4, _hasTreat ? "treat_anim" : "crouch_rate");
+        root.ConnectNode("stance", 5, _hasProne ? "going_prone_rate" : "crouch_rate");
+        root.ConnectNode("stance", 6, _hasProne ? "prone_rate" : "crouch_rate");
+        root.ConnectNode("stance", 7, _hasProne ? "exiting_prone_rate" : "crouch_rate");
         root.ConnectNode("output", 0, "stance");
         return root;
     }
@@ -396,4 +458,7 @@ public partial class CharacterModel : Node3D
     private static StringName Clip(string name) => $"{Library}/{name}";
 
     private static string StanceName(ModelStance s) => s.ToString().ToLowerInvariant();
+
+    /// <summary>Lying or moving between lying and standing (procedural foot / duck layers off).</summary>
+    public bool IsProne => Stance is ModelStance.GoingProne or ModelStance.Prone or ModelStance.GettingUp;
 }

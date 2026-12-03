@@ -3,7 +3,7 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **Next: 1.6b Prone.**
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **1.6b Prone built, waiting for the director's playtest** (`docs/playtests/M1-prone.md`).
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
 `preview` = task 1.6 weapons (merge to `main` only when the director asks).
 
@@ -30,6 +30,18 @@ _Last updated: 2026-12-03_
 - Modular weapons: generate weapons bare; optics/lights/suppressors/grips/magazines are separate
   attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
+
+## 1.6b Prone: built
+- Rules (`MovementModel`): stances GoingProne / Prone / GettingUp (timed); tap crouch = crouch / stand
+  (standing up from a crouch now happens on release), hold (0.35 s) = prone / get up; prone tap = up to a
+  crouch; room checks (lie down, crouch, stand); crawl 0.6 m/s; aiming prone = turn only. Unit tested.
+- Player: lying collision (long low capsule), slow turning that won't swing the body into walls, camera low.
+- Model: going_prone / prone_idle / prone_crawl / exiting_prone clips (grounded), timed to gameplay,
+  longer blend in and out.
+- Weapons: prone carry poses (rifle at the shoulder along the ground, pistol held out), rifle rides in the
+  right hand while crawling, holsters lie down with the body, no firing while getting down or up.
+- Debug → Prone. Self-test covers drop, shoot, crawl, get up, no room at a wall.
+- Fixed: NaN when crawling right after a shot (aim speed limit divided by zero).
 
 ## 1.6 Weapons: done (playtested)
 - Rules: `core/Muse.Core/Combat/Weapons.cs` (WeaponDefinition data, WeaponState: fire modes, rate of fire,
