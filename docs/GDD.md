@@ -79,6 +79,9 @@ conflict, pick the more fun one, then the more consistent and polished one.
   Plate carriers will cover vital organs (gear). **Approved**
 - **Movement:** fluid on-foot movement including **sliding out of a
   sprint**. **Approved**
+- **Prone** (director, 2026-12): tap Crouch (Circle / C) = crouch, **hold** = drop to prone
+  (crouches at once, goes prone if still held); hold again to get up. Crawl while prone,
+  shoot prone with both weapons. **Approved**. Diving to prone out of a sprint: **Parked**.
 
 ### 3.0.1 Controls and input
 - Full support for **keyboard & mouse, PlayStation (DualSense/DualShock),

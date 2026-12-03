@@ -28,6 +28,7 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
     around corners / through walls the gun can't clear); crosshair marks a blocked shot.
   - **Weapon obstruction**: barrel near a wall -> raise/retract the gun (high ready),
     firing disabled until clear.
+- 1.6b Prone: hold Crouch to go prone, crawl, shoot prone (clips imported, after the weapons playtest).
 - 1.7 Ragdolls & hit reactions v1 (GTA IV–style target).
 - 1.8 Snap-to-cover v1 (GTA-style): enter/exit, peek, blind fire, move between cover.
 - 1.9 Grey-box street map (2–3 blocks, ~3-minute route).
