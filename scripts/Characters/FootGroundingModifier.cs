@@ -47,6 +47,9 @@ public partial class FootGroundingModifier : SkeletonModifier3D
     /// and how planted it is (0..1).</summary>
     public float[] FootGap { get; } = new float[2];
     public float[] FootPlanted { get; } = new float[2];
+    /// <summary>World positions of the toes after all foot placement this frame (for tests/debug;
+    /// reading bone poses outside a modifier returns the un-animated pose).</summary>
+    public Vector3[] ToeWorld { get; } = new Vector3[2];
 
     private int _root = -1;
     private int[] _upper = null!, _lower = null!, _heels = null!, _toes = null!;
@@ -139,6 +142,7 @@ public partial class FootGroundingModifier : SkeletonModifier3D
             if (Mathf.Abs(_lift[f]) > 0.002f)
                 SolveLeg(skeleton, f, _lift[f]);
             FootGap[f] = hasGround[f] ? sole[f] + Shift + _lift[f] - ground[f] : float.PositiveInfinity;
+            ToeWorld[f] = skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(_toes[f]).Origin;
         }
     }
 

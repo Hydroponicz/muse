@@ -103,6 +103,37 @@ public class MovementModelTests
         Assert.True(m.Speed < m.Settings.RunSpeed);
     }
 
+    [Theory]
+    [InlineData(1f, 0f, 1.2f)]    // strafe right
+    [InlineData(-1f, 0f, 1.2f)]   // strafe left
+    [InlineData(0f, -1f, 1.1f)]   // backpedal (facing +Y, moving -Y)
+    public void AimingLimitsSidewaysAndBackwardSpeed(float x, float y, float expected)
+    {
+        var m = new MovementModel(new MovementSettings());
+        var input = new MoveInput { Direction = new Vector2(x, y), Aiming = true, Facing = new Vector2(0, 1), CanStand = true };
+        Run(m, input, 1.5f);
+        Assert.Equal(expected, m.Speed, 2);
+    }
+
+    [Fact]
+    public void AimingForwardIsNotLimitedBySideCap()
+    {
+        var m = new MovementModel(new MovementSettings());
+        var input = new MoveInput { Direction = new Vector2(0, 1), Aiming = true, Facing = new Vector2(0, 1), CanStand = true };
+        Run(m, input, 1.5f);
+        Assert.Equal(m.Settings.RunSpeed * m.Settings.AimSpeedMultiplier, m.Speed, 2);
+    }
+
+    [Fact]
+    public void AimingDiagonalIsBetweenForwardAndSide()
+    {
+        var m = new MovementModel(new MovementSettings());
+        var d = Vector2.Normalize(new Vector2(1, 1));
+        var input = new MoveInput { Direction = d, Aiming = true, Facing = new Vector2(0, 1), CanStand = true };
+        Run(m, input, 1.5f);
+        Assert.InRange(m.Speed, 1.2f, m.Settings.RunSpeed * m.Settings.AimSpeedMultiplier);
+    }
+
     [Fact]
     public void CrouchWhileSprintingSlidesThenCrouches()
     {

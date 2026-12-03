@@ -150,6 +150,56 @@ public partial class MovementTestLevel : Node3D
     private void Next() { _step++; _t = 0; }
 
     private float _stallTime, _worstStall;
+    private readonly System.Collections.Generic.List<float> _footSlide = new();
+    private Vector3 _lastL, _lastR;
+    private string _slideAction = "";
+
+    private void StartSlideCheck(string action)
+    {
+        ReleaseAll();
+        Input.ActionRelease(GameActions.MoveLeft);
+        Input.ActionRelease(GameActions.MoveRight);
+        Teleport(new Vector3(25, 0.05f, 25));
+        Input.ActionPress(GameActions.Aim);
+        Input.ActionPress(action);
+        _slideAction = action;
+        _footSlide.Clear();
+        _lastL = _lastR = Vector3.Inf;
+        _step++; _t = 0;
+    }
+
+    /// <summary>Median horizontal speed of the lower foot (should be ~0 when it's planted).</summary>
+    private bool SlideCheck(string name)
+    {
+        var sk = _player.Model.Skeleton;
+        if (sk != null && _t > 1.0f)
+        {
+            // Each foot on the ground (within 3 cm) should stay put; take the slower one
+            // (the one actually bearing weight) each frame.
+            var dt = (float)GetPhysicsProcessDeltaTime();
+            var toes = _player.Model.Grounding!.ToeWorld;
+            var l = toes[0];
+            var rgt = toes[1];
+            var groundY = _player.GlobalPosition.Y;
+            var best = float.MaxValue;
+            if (_lastL != Vector3.Inf && l.Y - groundY < 0.07f)
+                best = Mathf.Min(best, new Vector2(l.X - _lastL.X, l.Z - _lastL.Z).Length() / dt);
+            if (_lastR != Vector3.Inf && rgt.Y - groundY < 0.07f)
+                best = Mathf.Min(best, new Vector2(rgt.X - _lastR.X, rgt.Z - _lastR.Z).Length() / dt);
+            if (best < float.MaxValue)
+                _footSlide.Add(best);
+            _lastL = l;
+            _lastR = rgt;
+        }
+        if (_t < 3.0f)
+            return false;
+        _footSlide.Sort();
+        var median = _footSlide.Count > 0 ? _footSlide[_footSlide.Count / 2] : 99f;
+        var speed = _player.Movement.Speed;
+        Check(median < speed * 0.45f, $"{name}: planted foot slides {median:0.00} m/s while moving {speed:0.00} m/s");
+        Input.ActionRelease(_slideAction);
+        return true;
+    }
     private float _camJitter;
     private float _lastBack, _lastBackDelta;
     private int _reversals;
@@ -264,6 +314,24 @@ public partial class MovementTestLevel : Node3D
                 _step = 42; _t = 0;
                 break;
             case 42 when _t > 0.5f:
+                _step = 50; _t = 0;
+                break;
+
+            // Moonwalk check: while aiming, the lower (planted) foot should barely slide.
+            case 50:
+                StartSlideCheck(GameActions.MoveLeft);
+                break;
+            case 51:
+                if (SlideCheck("strafe left")) StartSlideCheck(GameActions.MoveRight);
+                break;
+            case 52:
+                if (SlideCheck("strafe right")) StartSlideCheck(GameActions.MoveBack);
+                break;
+            case 53:
+                if (SlideCheck("backpedal")) { ReleaseAll(); Input.ActionRelease(GameActions.Aim); _step = 54; _t = 0; }
+                break;
+            case 54 when _t > 0.5f:
+                Teleport(new Vector3(0, 0.05f, 4));
                 _step = 1; _t = 0;
                 Input.ActionPress(GameActions.MoveForward);
                 break;

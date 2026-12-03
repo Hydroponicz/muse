@@ -28,6 +28,9 @@ public struct MoveInput
     public bool Aiming;
     /// <summary>False when something is overhead and standing up would clip.</summary>
     public bool CanStand;
+    /// <summary>Direction the character faces (unit, world X/Z as X/Y). Used while aiming to limit
+    /// sideways and backward speed. Zero = no limit.</summary>
+    public Vector2 Facing;
 }
 
 /// <summary>
@@ -79,7 +82,7 @@ public sealed class MovementModel
             return;
         }
 
-        var target = direction * magnitude * TargetSpeed(magnitude, input.Aiming) / Math.Max(magnitude, 0.001f);
+        var target = direction * TargetSpeed(magnitude, input.Aiming, direction, input.Facing);
         if (magnitude <= 0.001f)
             target = Vector2.Zero;
         var rate = target.LengthSquared() > Velocity.LengthSquared() ? Settings.Acceleration : Settings.Deceleration;
@@ -148,6 +151,20 @@ public sealed class MovementModel
 
         if (SlideTime >= Settings.SlideMaxDuration || speed <= Settings.CrouchSpeed)
             Stance = Stance.Crouching;
+    }
+
+    private float TargetSpeed(float magnitude, bool aiming, Vector2 direction, Vector2 facing)
+    {
+        var speed = TargetSpeed(magnitude, aiming);
+        if (!aiming || facing.LengthSquared() < 0.5f || direction.LengthSquared() < 1e-6f)
+            return speed;
+        // Elliptical limit around the facing direction: full speed ahead, slower sideways/backward.
+        var forward = Vector2.Dot(direction, facing);
+        var side = MathF.Abs(direction.X * facing.Y - direction.Y * facing.X);
+        var along = forward >= 0 ? speed : Math.Min(speed, Settings.AimBackSpeed);
+        var across = Math.Min(speed, Settings.AimSideSpeed);
+        var limit = 1f / MathF.Sqrt(forward * forward / (along * along) + side * side / (across * across));
+        return Math.Min(speed, limit);
     }
 
     private float TargetSpeed(float magnitude, bool aiming)

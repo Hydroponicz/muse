@@ -25,3 +25,12 @@ planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes 
 Note: meshy exports can contain every clip attached to the character (the jog
 export held ten, including the presets above). `extract_animation.py` picks the clip
 matching the file name, or `--action NAME`, and writes only that one.
+
+## Directional movement while aiming
+Sideways and diagonal movement use the **walk / backpedal clips with the legs turned**
+toward the movement (`scripts/Characters/LowerBodyTwistModifier.cs`, up to 75 deg, spine
+counter-turns so the chest keeps facing the aim). The meshy strafes are kept but unused:
+they barely move the feet sideways, so any strafe speed looked like a moonwalk.
+walk, walk_back and the strafes were retimed with `tools/blender/retime_animation.py` to
+a 1.0 s stride starting on a left-foot plant (walk_back: 2 strides, now 1.11 m/s;
+strafes now 1.17 m/s), so they can be blended in step.

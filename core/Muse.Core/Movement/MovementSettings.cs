@@ -11,6 +11,11 @@ public sealed class MovementSettings
     public float CrouchSpeed { get; set; } = 1.9f;
     public float AimSpeedMultiplier { get; set; } = 0.6f;
 
+    /// <summary>While aiming: top speed moving sideways (side-stepping is slower than walking forward).</summary>
+    public float AimSideSpeed { get; set; } = 1.2f;
+    /// <summary>While aiming: top speed moving backward.</summary>
+    public float AimBackSpeed { get; set; } = 1.1f;
+
     /// <summary>
     /// Shape of the stick-tilt → speed curve (speed = RunSpeed × tilt^exponent).
     /// 1 = linear; higher = more precision at small tilts. No steps or jumps.

@@ -183,6 +183,7 @@ public partial class PlayerCharacter : CharacterBody3D
             CrouchPressed = Input.IsActionJustPressed(GameActions.Crouch),
             Aiming = aiming,
             CanStand = !_headroom.IsColliding(),
+            Facing = aiming ? new Vec2(CameraRig.FlatForward.X, CameraRig.FlatForward.Z) : default,
         }, dt);
 
         var v = Movement.Velocity;
@@ -388,6 +389,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Toggle("Animation", "Foot grounding", () => _model.Grounding?.Active ?? false, v => { if (_model.Grounding != null) _model.Grounding.Active = v; }, "Shift the body so the lowest foot touches the ground"));
         Add(DebugCommand.Toggle("Animation", "Leg IK on stairs", () => _model.Grounding?.LegIK ?? false, v => { if (_model.Grounding != null) _model.Grounding.LegIK = v; }, "Bend each leg so planted feet stand on their own step"));
         Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
+        Add(DebugCommand.Slider("Animation", "Max leg twist", () => _model.MaxTwist, v => _model.MaxTwist = v, 0f, 90f, 5f, "How far the legs turn toward sideways movement while aiming (0 = off)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the chest to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
@@ -396,6 +398,8 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Movement", "Sprint speed", () => s.SprintSpeed, v => s.SprintSpeed = v, 2f, 12f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Stick curve", () => s.AnalogExponent, v => s.AnalogExponent = v, 1f, 3f, 0.1f, "1 = linear, higher = finer control at small tilts"));
         Add(DebugCommand.Slider("Movement", "Slide steering", () => s.SlideSteering, v => s.SlideSteering = v, 0f, 4f, 0.05f));
+        Add(DebugCommand.Slider("Movement", "Aim side speed", () => s.AimSideSpeed, v => s.AimSideSpeed = v, 0.4f, 4f, 0.1f, "Top speed side-stepping while aiming"));
+        Add(DebugCommand.Slider("Movement", "Aim back speed", () => s.AimBackSpeed, v => s.AimBackSpeed = v, 0.4f, 4f, 0.1f, "Top speed backpedalling while aiming"));
         Add(DebugCommand.Slider("Movement", "Crouch speed", () => s.CrouchSpeed, v => s.CrouchSpeed = v, 0.5f, 4f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Acceleration", () => s.Acceleration, v => s.Acceleration = v, 2f, 60f, 1f));
         Add(DebugCommand.Slider("Movement", "Deceleration", () => s.Deceleration, v => s.Deceleration = v, 2f, 60f, 1f));
