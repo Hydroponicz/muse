@@ -164,7 +164,7 @@ public partial class PlayerCharacter : CharacterBody3D
         CameraRig = new ThirdPersonCamera { Name = "CameraRig", Target = this };
         AddChild(CameraRig);
 
-        // Debug aim laser (purple line from the chest to whatever is under the crosshair).
+        // Debug aim laser (purple line straight out of the barrel).
         var laserMaterial = _laserMaterial = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.75f, 0.2f, 1f),
@@ -357,8 +357,18 @@ public partial class PlayerCharacter : CharacterBody3D
         _laser.Visible = _laserDot.Visible = ShowAimLaser;
         if (!ShowAimLaser)
             return;
-        // Same path the gun uses: from the muzzle to whatever it actually hits.
-        var (from, to, blocked, _) = ShotPath(1 | Muse.Combat.HitBoxRig.HitBoxLayer);
+        // Straight out of the barrel, wherever the weapon points (low ready, aim...), to the
+        // first thing in the way. Red while the real shot (muzzle -> crosshair) would be blocked.
+        var from = Weapons?.MuzzlePosition ?? GlobalPosition + Vector3.Up * 1.4f;
+        var dir = Weapons?.MuzzleForward ?? -GlobalBasis.Z;
+        _laserRay.From = from;
+        _laserRay.To = from + dir * 300f;
+        _laserRay.CollisionMask = 1 | Muse.Combat.HitBoxRig.HitBoxLayer;
+        _laserRay.CollideWithAreas = true;
+        _laserRay.Exclude = new Godot.Collections.Array<Rid>(Rigs.Select(b => b.GetRid()));
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(_laserRay);
+        var to = hit.Count > 0 ? (Vector3)hit["position"] : _laserRay.To;
+        var blocked = Weapons?.BlockedAt != null || Weapons?.Obstructed == true;
         _laserMaterial.AlbedoColor = blocked ? new Color(1f, 0.15f, 0.15f) : new Color(0.75f, 0.2f, 1f);
         // Unit box stretched from the muzzle to the hit point.
         var length = from.DistanceTo(to);
@@ -429,7 +439,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Animation", "Leg twist strength", () => _model.TwistStrength, v => _model.TwistStrength = v, 0f, 1f, 0.05f, "Share of the movement angle the legs turn toward (lower = pelvis stays closer to the chest)"));
         Add(DebugCommand.Slider("Animation", "Diagonal leg twist", () => _model.DiagonalTwist, v => _model.DiagonalTwist = v, 0f, 60f, 1f, "With strafe clips: leg turn on diagonals while aiming (degrees)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
-        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the muzzle to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
+        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line straight out of the weapon's barrel: purple, red while the shot to the crosshair is blocked"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
         Add(DebugCommand.Action("Player", "Teleport to spawn", () => { GlobalPosition = _spawn; Velocity = Vector3.Zero; }));
         Add(DebugCommand.Slider("Movement", "Run speed", () => s.RunSpeed, v => s.RunSpeed = v, 1f, 8f, 0.1f));

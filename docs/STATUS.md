@@ -47,6 +47,10 @@ _Last updated: 2026-12-03_
 - `scripts/Combat/Ballistics.cs`: hitscan + organ resolution shared by weapons and tests.
 - Weapon clips (rifle idle/aim/high ready, pistol aim) are imported but not used: poses are
   procedural with hand IK; the reload clips were unusable (procedural reload instead).
+- Playtest fixes: trigger pulls are buffered for 0.3 s (a pull while stopping a sprint, between
+  pistol shots or while turning fires as soon as possible instead of being lost); the debug laser
+  goes straight out of the barrel; the red ✕ also shows while the barrel is against a wall; the new
+  magazine slides into the well instead of snapping.
 - Not yet: sounds, finger poses (no finger bones), attachments switching, enemy weapons.
 
 ## 1.5 Health & damage: built

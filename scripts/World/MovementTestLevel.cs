@@ -503,6 +503,7 @@ public partial class MovementTestLevel : Node3D
                 _step = 72; _t = 0;
                 break;
             case 72 when _t > 0.3f:
+                Check(_player.Weapons!.BlockedAt != null, "barrel against the wall: the red X marks the wall while trying to fire");
                 Input.ActionRelease(GameActions.Fire);
                 Check(_player.Weapons!.ShotsFired == _shotsBefore, $"can't fire while obstructed ({_player.Weapons!.ShotsFired - _shotsBefore} shots)");
                 Teleport(new Vector3(-12f, 0.05f, -13.5f));

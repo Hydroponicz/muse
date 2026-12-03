@@ -168,13 +168,14 @@ public partial class WeaponRig : SkeletonModifier3D
             w.Root.GlobalTransform = Blend(holster, hands, t);
         }
 
-        UpdateMagazine(active);
-
         // 3. Arms onto the grips.
         RightWristWorld = toWorld * skeleton.GetBoneGlobalPose(_rHand).Origin;
         LeftWristWorld = toWorld * skeleton.GetBoneGlobalPose(_lHand).Origin;
         if (!HandIK || active == null || active.Drawn <= 0.001f)
+        {
+            UpdateMagazine(active);
             return;
+        }
         var wb = active.Root.GlobalBasis.Orthonormalized();
         var rightWeight = Mathf.Clamp(active.Drawn / 0.3f, 0f, 1f);
         var leftWeight = Mathf.Clamp((active.Drawn - 0.8f) / 0.2f, 0f, 1f);
@@ -196,6 +197,7 @@ public partial class WeaponRig : SkeletonModifier3D
         SolveArm(skeleton, toWorld, _lClav, _lArm, _lFore, _lHand, lWrist, lf, ln, _lHandRest, _lFingerRest, -cu - cr * 0.5f - cf * 0.2f, leftWeight);
         RightWristWorld = toWorld * skeleton.GetBoneGlobalPose(_rHand).Origin;
         LeftWristWorld = toWorld * skeleton.GetBoneGlobalPose(_lHand).Origin;
+        UpdateMagazine(active); // after the IK, so the magazine follows this frame's hand
     }
 
     // ---------------------------------------------------------------- poses
@@ -385,13 +387,16 @@ public partial class WeaponRig : SkeletonModifier3D
         }
         else if (p < 0.7f)
         {
-            // New magazine in the hand: keep its top at the hand.
+            // New magazine in the hand (top at the palm), then slid into the well over the
+            // insert so it never jumps into place.
             w.Magazine.Visible = true;
-            var hand = LeftWristWorld + (w.Root.GlobalBasis.Orthonormalized() * new Vector3(0, -0.5f, -0.85f)).Normalized() * PalmLength;
-            var wellOffset = w.MagWell.Position;
             var wb = w.Root.GlobalBasis.Orthonormalized();
+            var hand = LeftWristWorld + (wb * new Vector3(0, -0.5f, -0.85f)).Normalized() * PalmLength;
             var top = hand + wb.Y * 0.05f;
-            w.Magazine.GlobalTransform = new Transform3D(wb, top - wb * wellOffset);
+            var held = new Transform3D(wb, top - wb * w.MagWell.Position);
+            var seated = w.Magazine.GetParentNode3D().GlobalTransform;
+            var t = Smooth((p - 0.6f) / 0.1f);
+            w.Magazine.GlobalTransform = held.InterpolateWith(seated, t);
         }
         else
         {

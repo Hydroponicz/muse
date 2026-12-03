@@ -47,6 +47,7 @@ public partial class PlayerWeapons : Node
 
     private int _switchTo = -1;
     private float _pointTimer, _queuedShot;
+    private Vector3 _obstructPoint;
     private readonly RecoilModel _recoil = new();
     private readonly PhysicsRayQueryParameters3D _obstructRay = new() { CollisionMask = 1 };
     private Label _hud = null!;
@@ -146,12 +147,17 @@ public partial class PlayerWeapons : Node
         if (held && Input.IsActionJustPressed(GameActions.Fire))
         {
             _pointTimer = PointAfterShot; // hip fire raises the weapon
-            _queuedShot = 0.35f;
+            _queuedShot = 0.6f;
         }
         _queuedShot = Mathf.Max(0f, _queuedShot - dt);
-        // Hold the first hip-fire shot until the character has turned toward the crosshair.
+        // Hold the first hip-fire shot until the character has turned toward the crosshair; a
+        // quick tap made while turning is passed on (buffered) once facing, so it isn't lost.
         var facingOk = FacingAim() > Mathf.Cos(Mathf.DegToRad(35f));
-        var trigger = facingOk && (held || _queuedShot > 0f);
+        if (facingOk && _queuedShot > 0f && !held)
+            Active.QueuePull();
+        if (facingOk)
+            _queuedShot = 0f;
+        var trigger = facingOk && held;
         var result = Active.Trigger(trigger, busy: !drawn || Switching || Holstered || Player.Movement.IsSprinting, obstructed: Obstructed);
         switch (result)
         {
@@ -194,11 +200,18 @@ public partial class PlayerWeapons : Node
 
         // Blocked-shot marker (only while the weapon is up and could fire).
         BlockedAt = null;
-        if (ActiveView is { Drawn: > 0.99f } && (Pointing || Input.IsActionPressed(GameActions.Aim)) && !Obstructed)
+        // Shows wherever the crosshair target can't be hit: the barrel against the wall
+        // (weapon pulled in, can't fire) or the shot's path from the muzzle cut by a corner.
+        if (ActiveView is { Drawn: > 0.99f } && (Pointing || Input.IsActionPressed(GameActions.Aim)))
         {
-            var (_, end, blocked, _) = Player.ShotPath(1 | HitBoxRig.HitBoxLayer);
-            if (blocked)
-                BlockedAt = end;
+            if (Obstructed)
+                BlockedAt = _obstructPoint;
+            else
+            {
+                var (_, end, blocked, _) = Player.ShotPath(1 | HitBoxRig.HitBoxLayer);
+                if (blocked)
+                    BlockedAt = end;
+            }
         }
         var cam = Player.CameraRig.Camera;
         _blockedMark.Visible = BlockedAt is { } at && !cam.IsPositionBehind(at);
@@ -261,6 +274,8 @@ public partial class PlayerWeapons : Node
         _obstructRay.Exclude = new Godot.Collections.Array<Rid> { Player.GetRid() };
         var hit = Player.GetWorld3D().DirectSpaceState.IntersectRay(_obstructRay);
         Obstructed = hit.Count > 0;
+        if (Obstructed)
+            _obstructPoint = (Vector3)hit["position"];
         if (_obstructLine.Visible = ShowObstructionRay)
         {
             var end = Obstructed ? (Vector3)hit["position"] : _obstructRay.To;

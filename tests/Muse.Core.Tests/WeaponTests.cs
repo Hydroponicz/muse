@@ -136,4 +136,48 @@ public class WeaponTests
         for (var i = 0; i < 200; i++) settled += r.Recover(d, 0.016f).Pitch;
         Assert.Equal(-d.RecoilPitch * d.RecoilRecovery, settled, 3);
     }
+
+    [Fact]
+    public void PullDuringCooldownFiresWhenReady()
+    {
+        var w = Pistol();
+        Assert.Equal(FireResult.Fired, w.Trigger(true));
+        w.Trigger(false);
+        w.Update(0.05f);
+        Assert.Equal(FireResult.Cooling, w.Trigger(true)); // tapped again too fast
+        w.Trigger(false);
+        var fired = false;
+        for (var i = 0; i < 12 && !fired; i++) { w.Update(1f / 60f); fired = w.Trigger(false) == FireResult.Fired; }
+        Assert.True(fired); // the quick second tap is not lost
+        Assert.Equal(15, w.Magazine);
+    }
+
+    [Fact]
+    public void PullWhileBusyFiresOnceFree_ButExpires()
+    {
+        var w = Pistol();
+        Assert.Equal(FireResult.Busy, w.Trigger(true, busy: true)); // e.g. stopping a sprint
+        w.Update(0.1f);
+        Assert.Equal(FireResult.Fired, w.Trigger(true));
+
+        var late = Pistol();
+        late.Trigger(true, busy: true);
+        late.Trigger(false, busy: true);
+        late.Update(WeaponState.PullBufferSeconds + 0.05f);
+        Assert.Equal(FireResult.None, late.Trigger(false)); // too late: no surprise shot
+    }
+
+    [Fact]
+    public void QueuedPullFiresAndPullDuringReloadIsDropped()
+    {
+        var w = Pistol();
+        w.QueuePull();
+        Assert.Equal(FireResult.Fired, w.Trigger(false));
+        w.Update(1f);
+        w.StartReload();
+        Assert.Equal(FireResult.Busy, w.Trigger(true));
+        w.Trigger(false);
+        while (w.Reloading) w.Update(0.05f);
+        Assert.Equal(FireResult.None, w.Trigger(false));
+    }
 }

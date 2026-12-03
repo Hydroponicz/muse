@@ -122,6 +122,13 @@ public sealed class WeaponState
     public int ShotsFired { get; private set; }
     private float _cooldown;
     private bool _triggerWasHeld;
+    /// <summary>A trigger pull that couldn't fire yet (between shots, stopping a sprint, turning
+    /// toward the aim): it fires as soon as possible within this many seconds, so no pull is lost.</summary>
+    private float _pullBuffer;
+    public const float PullBufferSeconds = 0.3f;
+
+    /// <summary>Remember a trigger pull made while the caller couldn't pass it on yet.</summary>
+    public void QueuePull() => _pullBuffer = PullBufferSeconds;
 
     public bool IsEmpty => Magazine <= 0;
     public bool CanReload => !Reloading && (Reserve > 0 || InfiniteAmmo) && Magazine < Definition.MagazineSize; // a full magazine (with or without a chambered extra) needs no reload
@@ -131,6 +138,7 @@ public sealed class WeaponState
     {
         // May dip slightly below zero so the rate of fire doesn't depend on the frame rate.
         _cooldown = MathF.Max(-0.034f, _cooldown - dt);
+        _pullBuffer = MathF.Max(0f, _pullBuffer - dt);
         Bloom = MathF.Max(0f, Bloom - Definition.BloomDecay * dt);
         if (!Reloading)
             return false;
@@ -153,19 +161,31 @@ public sealed class WeaponState
     {
         var pressed = held && !_triggerWasHeld;
         _triggerWasHeld = held;
-        if (!held)
+        if (pressed)
+            _pullBuffer = PullBufferSeconds;
+        var pulled = _pullBuffer > 0f;
+        if (!held && !pulled)
             return FireResult.None;
-        if (Definition.FireMode == FireMode.Semi && !pressed)
+        if (Definition.FireMode == FireMode.Semi && !pulled)
             return FireResult.None;
-        if (busy || Reloading)
+        if (Reloading)
+        {
+            _pullBuffer = 0f;
             return pressed ? FireResult.Busy : FireResult.None;
+        }
+        if (busy)
+            return pressed ? FireResult.Busy : FireResult.None; // the pull stays buffered
         if (obstructed)
+        {
+            _pullBuffer = 0f;
             return pressed ? FireResult.Obstructed : FireResult.None;
+        }
         if (_cooldown > 0f)
             return FireResult.Cooling;
+        _pullBuffer = 0f;
         if (IsEmpty)
         {
-            if (!pressed)
+            if (!pressed && !pulled)
                 return FireResult.None; // one click per pull, not a stream
             StartReload();
             return FireResult.Empty;
