@@ -84,9 +84,9 @@ public partial class CombatDebug : Node
     /// <summary>Hitscan from the chest toward the crosshair point; stops at the first wall or body part.</summary>
     public HitZone? Shoot()
     {
-        var from = Player.GlobalPosition + Vector3.Up * 1.4f;
-        var target = Player.CameraRig.AimPoint(300f, 1 | HitBoxRig.HitBoxLayer);
-        return ShootRay(from, target);
+        // Exactly the path the aim laser shows.
+        var (from, to, _, _) = Player.ShotPath(1 | HitBoxRig.HitBoxLayer);
+        return ShootRay(from, to + (to - from).Normalized() * 0.05f);
     }
 
     public HitZone? ShootRay(Vector3 from, Vector3 target)

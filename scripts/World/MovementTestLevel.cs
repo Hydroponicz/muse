@@ -397,6 +397,19 @@ public partial class MovementTestLevel : Node3D
                     Check(a.Health.Model.IsAlive && a.Health.Model.BleedPerSecond >= 3f, $"lung shot: alive but bleeding ({_combat.LastHit})");
                 }
                 foreach (var d in Dummies()) d.Reset();
+                Teleport(new Vector3(-0.6f, 0.05f, -16.5f)); // in front of the middle dummy (offset for the right-shoulder camera)
+                _step = 64; _t = 0;
+                break;
+            case 64 when _t > 0.6f:
+                {
+                    // The test gun must hit exactly what the aim laser points at.
+                    var (_, end, _, hit) = _player.ShotPath(1 | Muse.Combat.HitBoxRig.HitBoxLayer);
+                    var target = hit.Count > 0 ? hit["collider"].As<GodotObject>() as Muse.Combat.HitBox : null;
+                    _combat.Shoot();
+                    var ok = target != null ? _combat.LastHit.StartsWith(target.Health.DisplayName) : !_combat.LastHit.Contains("Dummy");
+                    Check(ok, $"test gun hits where the laser points (laser on {(target != null ? target.Health.DisplayName + " " + target.Zone : "nothing")} at {end.Snapped(Vector3.One * 0.01f)}; gun hit: {_combat.LastHit})");
+                }
+                foreach (var d in Dummies()) d.Reset();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 1; _t = 0;
                 Input.ActionPress(GameActions.MoveForward);
@@ -688,7 +701,7 @@ public partial class MovementTestLevel : Node3D
         var help = new VBoxContainer
         {
             AnchorTop = 1, AnchorBottom = 1,
-            OffsetLeft = 20, OffsetTop = -230, OffsetBottom = -20, OffsetRight = 420,
+            OffsetLeft = 20, OffsetTop = -300, OffsetBottom = -20, OffsetRight = 620,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         hud.AddChild(help);
@@ -698,7 +711,9 @@ public partial class MovementTestLevel : Node3D
                      (GameActions.Crouch, "Crouch  (while sprinting: slide)"),
                      (GameActions.Aim, "Aim"),
                      (GameActions.SwapShoulder, "Swap shoulder"),
-                     (GameActions.DebugMenu, "Debug menu (tune movement & camera)"),
+                     (GameActions.Fire, "Test gun (debug: shoots where the aim laser points)"),
+                     (GameActions.Interact, "Hold next to a downed character: stabilise"),
+                     (GameActions.DebugMenu, "Debug menu"),
                  })
         {
             var row = new HBoxContainer();

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using Muse.Characters;
@@ -42,6 +43,25 @@ public partial class PlayerCharacter : CharacterBody3D
     public CharacterModel Model => _model;
     /// <summary>Set by the combat system while the player is treating a casualty.</summary>
     public bool Treating { get; set; }
+
+    /// <summary>Where a shot from the player would go: origin, end point, whether something
+    /// other than the crosshair target is in the way, and what it hit. One calculation shared by
+    /// the aim laser and the (test) gun, so the laser always shows the real shot.</summary>
+    public (Vector3 From, Vector3 To, bool Blocked, Godot.Collections.Dictionary Hit) ShotPath(uint mask)
+    {
+        var exclude = new Godot.Collections.Array<Rid>(Rigs.Select(b => b.GetRid()));
+        var from = GlobalPosition + Vector3.Up * 1.4f; // chest; the gun barrel once weapons exist (1.6)
+        var aimed = CameraRig.AimPoint(300f, mask, exclude);
+        _laserRay.From = from;
+        _laserRay.To = from + (aimed - from).Normalized() * Mathf.Max(from.DistanceTo(aimed) + 0.3f, 1f);
+        _laserRay.CollisionMask = mask;
+        _laserRay.CollideWithAreas = true;
+        _laserRay.Exclude = exclude;
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(_laserRay);
+        var end = hit.Count > 0 ? (Vector3)hit["position"] : aimed;
+        var blocked = hit.Count > 0 && end.DistanceTo(aimed) > 0.1f;
+        return (from, end, blocked, hit);
+    }
     public HealthComponent Health { get; private set; } = null!;
     public HitBoxRig? HitBoxes { get; private set; }
     /// <summary>The player's own hitboxes (excluded from the player's own shots).</summary>
@@ -331,17 +351,8 @@ public partial class PlayerCharacter : CharacterBody3D
         _laser.Visible = _laserDot.Visible = ShowAimLaser;
         if (!ShowAimLaser)
             return;
-        var from = GlobalPosition + Vector3.Up * (_capsule.Height * 0.78f);
-        var aimed = CameraRig.AimPoint(200f, 1);
-        // The shot travels from the body, not the camera: stop at the first thing
-        // actually in the way (the camera can see around corners the body can't).
-        // Placeholder origin until weapons exist; then it becomes the gun barrel.
-        _laserRay.From = from;
-        _laserRay.To = aimed;
-        _laserRay.CollisionMask = 1;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(_laserRay);
-        var blocked = hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(aimed) > 0.05f;
-        var to = blocked ? (Vector3)hit["position"] : aimed;
+        // Same path the gun uses: from the body (barrel later) to whatever it actually hits.
+        var (from, to, blocked, _) = ShotPath(1 | Muse.Combat.HitBoxRig.HitBoxLayer);
         _laserMaterial.AlbedoColor = blocked ? new Color(1f, 0.15f, 0.15f) : new Color(0.75f, 0.2f, 1f);
         // Unit box stretched from the chest to the hit point.
         var length = from.DistanceTo(to);

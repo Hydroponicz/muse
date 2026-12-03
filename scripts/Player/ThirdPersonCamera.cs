@@ -185,11 +185,16 @@ public partial class ThirdPersonCamera : Node3D
     public float DistanceTo(Vector3 point) => _camera.GlobalPosition.DistanceTo(point);
 
     /// <summary>Point in the world under the screen centre (for aiming), up to maxDistance.</summary>
-    public Vector3 AimPoint(float maxDistance = 200f, uint mask = 1)
+    public Vector3 AimPoint(float maxDistance = 200f, uint mask = 1, Godot.Collections.Array<Rid>? exclude = null)
     {
         var from = _camera.GlobalPosition;
         var to = from - _camera.GlobalBasis.Z * maxDistance;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(Ray(from, to, mask));
+        var q = Ray(from, to, mask);
+        q.CollideWithAreas = true; // hitboxes are areas
+        q.Exclude = exclude ?? new Godot.Collections.Array<Rid>();
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        q.CollideWithAreas = false;
+        q.Exclude = new Godot.Collections.Array<Rid>();
         return hit.Count > 0 ? (Vector3)hit["position"] : to;
     }
 
