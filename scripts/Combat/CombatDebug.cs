@@ -131,7 +131,10 @@ public partial class CombatDebug : Node
             var owner = h.GetParent<Node3D>();
             var d = owner.GlobalPosition.DistanceTo(at);
             if (d > radius) continue;
-            var dmg = maxDamage * (1f - Mathf.Clamp((d - 2.5f) / (radius - 2.5f), 0f, 1f));
+            // Full damage within 1.5 m, then a steep (squared) falloff: lethal (>= 60) only
+            // within ~2.5 m, badly hurt at ~4 m, nothing at the edge of the radius.
+            var t = 1f - Mathf.Clamp((d - 1.5f) / (radius - 1.5f), 0f, 1f);
+            var dmg = maxDamage * t * t;
             h.TakeDamage(new Damage(HitZone.Chest, DamageType.Explosion, dmg));
         }
         DebugMenu.Instance?.Log($"Explosion at {at.Snapped(Vector3.One * 0.1f)}");

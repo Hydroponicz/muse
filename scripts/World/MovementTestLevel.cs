@@ -378,8 +378,13 @@ public partial class MovementTestLevel : Node3D
                 Check(Dummy(0).Health.Model.State == Muse.Core.Combat.VitalState.Stabilised, $"holding Interact stabilises a downed dummy ({Dummy(0).Health.Model.State})");
                 {
                     var c = Dummy(2);
+                    var mid = Dummy(1);
+                    mid.Reset();
+                    var hpBefore = mid.Health.Model.Health;
                     _combat.Explode(c.GlobalPosition + Vector3.Up * 0.5f, 100f, 8f);
                     Check(c.Health.Model.IsDead, $"close explosion kills instantly ({c.Health.Model.State})");
+                    Check(mid.Health.Model.IsAlive && mid.Health.Model.Health < hpBefore, $"4 m from the blast: hurt but alive ({mid.Health.Model.State}, health {mid.Health.Model.Health:0})");
+                    Check(Dummy(0).Health.Model.State != Muse.Core.Combat.VitalState.Dead, $"8 m from the blast: survives ({Dummy(0).Health.Model.State})");
                     Dummy(1).Reset(); // stand back up before the heart shot (bones update next frame)
                 }
                 _step = 63; _t = 0;
