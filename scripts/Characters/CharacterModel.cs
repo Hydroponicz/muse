@@ -54,6 +54,10 @@ public partial class CharacterModel : Node3D
 
     /// <summary>Largest leg turn (degrees) used for sideways movement while aiming.</summary>
     public float MaxTwist { get; set; } = 75f;
+
+    /// <summary>How much of the movement angle the legs turn (1 = point straight along the
+    /// movement; lower keeps the pelvis closer to the torso).</summary>
+    public float TwistStrength { get; set; } = 0.6f;
     public IReadOnlyCollection<string> LoadedClips => _loaded;
 
     /// <summary>Speeds where each standing locomotion clip sits in the blend (0 = idle).</summary>
@@ -154,7 +158,7 @@ public partial class CharacterModel : Node3D
         {
             var angle = Mathf.RadToDeg(Mathf.Atan2(-v.X, v.Y)); // + = moving toward the character's left
             var legs = Mathf.Abs(angle) <= 95f ? angle : angle - 180f * Mathf.Sign(angle); // backpedal for rear half
-            twist = Mathf.Clamp(legs, -MaxTwist, MaxTwist);
+            twist = Mathf.Clamp(legs * TwistStrength, -MaxTwist, MaxTwist);
         }
         if (Twist != null)
             Twist.TargetYaw = twist * _directionalMix;
