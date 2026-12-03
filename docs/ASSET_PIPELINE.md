@@ -64,6 +64,9 @@ e.g. a craning neck or an arm clipping the body). Mixamo-style bone names
 model with `tools/blender/render_animation.py`. Settings per clip are recorded in
 `assets/animations/<character>/RECIPE.md`.
 
+Lying/falling clips: `tools/blender/ground_report.py` measures how far the posed mesh is
+below/above the floor; `tools/blender/ground_fix.py` shifts the hips so it rests on it.
+
 Rules for generating animations: same rigged character, **in place** (no root
 motion) if offered, seamless loops, empty hands, GLB.
 

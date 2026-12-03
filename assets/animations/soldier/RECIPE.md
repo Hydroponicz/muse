@@ -18,6 +18,10 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | strafe_right | Soldier_Strafe_Right (2nd attempt) | loop | `--auto-trim --damp-fore-aft 0.75 --min-foot-gap 0.2 --bone-offset LeftArm:y:-12 --bone-offset RightArm:y:12`, then `retime_animation.py --strides 1 --stride-seconds 1.0 --align-foot LeftToeBase` (planted foot dragged fore/aft ±30 cm: "shimmy"; legs crossed; arms out) | 0.48 m/s sideways (placeholder) |
 | strafe_left | mirrored strafe_right | loop | `mirror_animation.py`, then the same retime | 0.48 m/s sideways (placeholder) |
 
+| downed | Soldier_Downed | loop | `--auto-trim --bone-offset Spine02:x:-10 --bone-offset Spine01:x:-8` (back was arched: "hump"), then `ground_fix.py --mode constant` (body floated 27 cm above the floor) | lying |
+| going_down | Soldier_GoingDown | oneshot | then `ground_fix.py --mode per-frame` (floated 12-39 cm) | one-shot, ends lying |
+| stabilise | Soldier_Revive | loop | `--auto-trim`, `ground_fix.py --mode constant` (placeholder: reads a bit like kneeling in pain) | kneeling |
+
 Native speed = the travel the tool removed (`root_speed_mps`), or for in-place clips the
 planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes into
 `scripts/Characters/AnimationClips.cs` so playback speed matches movement speed.

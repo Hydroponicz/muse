@@ -10,6 +10,10 @@ public enum ModelStance
     Stand,
     Crouch,
     Slide,
+    /// <summary>On the ground: plays the collapse once, then the downed loop.</summary>
+    Down,
+    /// <summary>Kneeling, treating a casualty.</summary>
+    Treat,
 }
 
 /// <summary>
@@ -41,6 +45,8 @@ public partial class CharacterModel : Node3D
     private float _directionalMix;
     private bool _hasDirectional;
     public ModelStance Stance { get; set; } = ModelStance.Stand;
+    /// <summary>Dead: hold still where the character fell (no breathing).</summary>
+    public bool Lifeless { get; set; }
     public float CrossFade { get; set; } = 0.2f;
 
     /// <summary>How long a slide lasts in gameplay; the slide clip is sped up/slowed to fit.</summary>
@@ -70,6 +76,13 @@ public partial class CharacterModel : Node3D
     private readonly List<(float Speed, float Native)> _crouchPoints = new();
     private readonly HashSet<string> _loaded = new();
     private float _slideLength;
+    private bool _hasDown, _hasTreat;
+    private float _downTime;
+    private bool _groundingEnabled = true, _duckEnabled = true;
+
+    /// <summary>Debug toggles for the procedural layers (respected while on the feet).</summary>
+    public void SetGroundingEnabled(bool on) => _groundingEnabled = on;
+    public void SetDuckEnabled(bool on) => _duckEnabled = on;
     private ModelStance? _appliedStance; // null = nothing requested yet (the transition node starts empty)
 
     public override void _Ready()
@@ -117,10 +130,25 @@ public partial class CharacterModel : Node3D
         if (Tree == null)
             return;
 
+        // Procedural layers only make sense on the feet.
+        var onFeet = Stance is ModelStance.Stand or ModelStance.Crouch or ModelStance.Slide;
+        if (Grounding != null) Grounding.Active = onFeet && _groundingEnabled;
+        if (Twist != null) Twist.Active = onFeet;
+        if (Duck != null) Duck.Active = onFeet && _duckEnabled;
+        if (_hasDown)
+            Tree.Set("parameters/down_rate/scale", Lifeless && _downTime > 1.5f ? 0.0 : 1.0);
+        if (Stance == ModelStance.Down)
+            _downTime += (float)delta;
+
         if (Stance != _appliedStance)
         {
             if (Stance == ModelStance.Slide)
                 Tree.Set("parameters/slide_seek/seek_request", 0.0);
+            if (Stance == ModelStance.Down && _hasDown)
+            {
+                _downTime = 0f;
+                Tree.Set("parameters/down_shot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
+            }
             Tree.Set("parameters/stance/transition_request", StanceName(Stance));
             _appliedStance = Stance;
         }
@@ -315,6 +343,22 @@ public partial class CharacterModel : Node3D
         root.AddNode("slide_rate", new AnimationNodeTimeScale());
         root.ConnectNode("slide_rate", 0, "slide_seek");
 
+        // Down: collapse (one-shot) over the downed loop; rate 0 freezes a dead body.
+        _hasDown = _loaded.Contains(SoldierClips.GoingDown) && _loaded.Contains(SoldierClips.Downed);
+        if (_hasDown)
+        {
+            root.AddNode("downed_anim", new AnimationNodeAnimation { Animation = Clip(SoldierClips.Downed) });
+            root.AddNode("going_down_anim", new AnimationNodeAnimation { Animation = Clip(SoldierClips.GoingDown) });
+            root.AddNode("down_shot", new AnimationNodeOneShot { FadeInTime = 0.15f, FadeOutTime = 0.4f });
+            root.ConnectNode("down_shot", 0, "downed_anim");
+            root.ConnectNode("down_shot", 1, "going_down_anim");
+            root.AddNode("down_rate", new AnimationNodeTimeScale());
+            root.ConnectNode("down_rate", 0, "down_shot");
+        }
+        _hasTreat = _loaded.Contains(SoldierClips.Stabilise);
+        if (_hasTreat)
+            root.AddNode("treat_anim", new AnimationNodeAnimation { Animation = Clip(SoldierClips.Stabilise) });
+
         var stance = new AnimationNodeTransition { XfadeTime = CrossFade };
         foreach (var s in Enum.GetValues<ModelStance>())
             stance.AddInput(StanceName(s));
@@ -322,6 +366,8 @@ public partial class CharacterModel : Node3D
         root.ConnectNode("stance", 0, _hasDirectional ? "dir_mix" : "stand_rate");
         root.ConnectNode("stance", 1, "crouch_rate");
         root.ConnectNode("stance", 2, "slide_rate");
+        root.ConnectNode("stance", 3, _hasDown ? "down_rate" : "crouch_rate");
+        root.ConnectNode("stance", 4, _hasTreat ? "treat_anim" : "crouch_rate");
         root.ConnectNode("output", 0, "stance");
         return root;
     }

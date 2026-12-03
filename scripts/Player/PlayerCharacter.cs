@@ -40,6 +40,8 @@ public partial class PlayerCharacter : CharacterBody3D
     private ImmediateMesh _skeletonMesh = null!;
     public bool ShowSkeleton { get; set; }
     public CharacterModel Model => _model;
+    /// <summary>Set by the combat system while the player is treating a casualty.</summary>
+    public bool Treating { get; set; }
     public HealthComponent Health { get; private set; } = null!;
     public HitBoxRig? HitBoxes { get; private set; }
     /// <summary>The player's own hitboxes (excluded from the player's own shots).</summary>
@@ -251,12 +253,15 @@ public partial class PlayerCharacter : CharacterBody3D
         _model.LocalVelocity = new Vector2(local.X, -local.Z);
         _model.Directional = Input.IsActionPressed(GameActions.Aim) && Movement.Stance == Stance.Standing;
         _model.SlideDuration = Movement.Settings.SlideMaxDuration;
-        _model.Stance = Movement.Stance switch
-        {
-            Stance.Crouching => ModelStance.Crouch,
-            Stance.Sliding => ModelStance.Slide,
-            _ => ModelStance.Stand,
-        };
+        _model.Lifeless = Health.Model.IsDead;
+        _model.Stance = !Health.Model.IsAlive ? ModelStance.Down
+            : Treating ? ModelStance.Treat
+            : Movement.Stance switch
+            {
+                Stance.Crouching => ModelStance.Crouch,
+                Stance.Sliding => ModelStance.Slide,
+                _ => ModelStance.Stand,
+            };
     }
 
     private void DrawSkeleton()
@@ -397,10 +402,10 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Toggle("Player", "Show soldier model", () => _model.Visible, v => _model.Visible = v));
         Add(DebugCommand.Toggle("Player", "Show skeleton", () => ShowSkeleton, v => ShowSkeleton = v, "Draw the animated bones on top"));
         Add(DebugCommand.Slider("Animation", "Cross-fade time", () => _model.CrossFade, v => _model.CrossFade = v, 0f, 0.6f, 0.02f, "Blend time between standing, crouching and sliding (applies on next scene load)"));
-        Add(DebugCommand.Toggle("Animation", "Dynamic duck", () => _model.Duck?.Active ?? false, v => { if (_model.Duck != null) _model.Duck.Active = v; }, "Bend forward to keep the head under low ceilings"));
+        Add(DebugCommand.Toggle("Animation", "Dynamic duck", () => _model.Duck?.Active ?? false, v => _model.SetDuckEnabled(v), "Bend forward to keep the head under low ceilings"));
         Add(DebugCommand.Slider("Animation", "Duck max bend", () => _model.Duck?.MaxBendDegrees ?? 0f, v => { if (_model.Duck != null) _model.Duck.MaxBendDegrees = v; }, 0f, 90f, 1f));
         Add(DebugCommand.Slider("Animation", "Duck speed", () => _model.Duck?.Sharpness ?? 0f, v => { if (_model.Duck != null) _model.Duck.Sharpness = v; }, 2f, 30f, 1f));
-        Add(DebugCommand.Toggle("Animation", "Foot grounding", () => _model.Grounding?.Active ?? false, v => { if (_model.Grounding != null) _model.Grounding.Active = v; }, "Shift the body so the lowest foot touches the ground"));
+        Add(DebugCommand.Toggle("Animation", "Foot grounding", () => _model.Grounding?.Active ?? false, v => _model.SetGroundingEnabled(v), "Shift the body so the lowest foot touches the ground"));
         Add(DebugCommand.Toggle("Animation", "Leg IK on stairs", () => _model.Grounding?.LegIK ?? false, v => { if (_model.Grounding != null) _model.Grounding.LegIK = v; }, "Bend each leg so planted feet stand on their own step"));
         Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
         Add(DebugCommand.Slider("Animation", "Max leg twist", () => _model.MaxTwist, v => _model.MaxTwist = v, 0f, 90f, 5f, "How far the legs turn toward sideways movement while aiming (0 = off)"));

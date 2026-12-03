@@ -25,6 +25,9 @@ public static class SoldierClips
     public const string WalkBack = "walk_back";
     public const string StrafeLeft = "strafe_left";
     public const string StrafeRight = "strafe_right";
+    public const string GoingDown = "going_down";
+    public const string Downed = "downed";
+    public const string Stabilise = "stabilise";
 
     private const string Dir = "res://assets/animations/soldier/";
 
@@ -40,6 +43,10 @@ public static class SoldierClips
         new(CrouchIdle, Dir + "crouch_idle.glb", Loop: true),
         new(CrouchWalk, Dir + "crouch_walk.glb", Loop: true, NativeSpeed: 1.51f),
         new(Slide, Dir + "slide.glb", Loop: false),
+        // Wounded: collapse once, then lie downed; kneel and treat a casualty.
+        new(GoingDown, Dir + "going_down.glb", Loop: false),
+        new(Downed, Dir + "downed.glb", Loop: true),
+        new(Stabilise, Dir + "stabilise.glb", Loop: true),
         // Directional set, used while aiming (facing the camera, moving any direction).
         // Retimed so every directional clip has a 1.0 s stride starting on a left-foot plant
         // (tools/blender/retime_animation.py), so they can be blended in step.

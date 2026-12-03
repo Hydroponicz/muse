@@ -59,9 +59,8 @@ public partial class CombatCharacter : Node3D
     private void UpdatePose()
     {
         var m = Health.Model;
-        Model.Stance = m.IsAlive ? ModelStance.Stand : ModelStance.Crouch;
+        Model.Stance = m.IsAlive ? ModelStance.Stand : ModelStance.Down;
+        Model.Lifeless = m.IsDead;
         Model.Speed = 0;
-        Model.RotationDegrees = m.IsDead ? new Vector3(-85, 0, 0) : Vector3.Zero; // tipped over = dead
-        Model.Position = m.IsDead ? new Vector3(0, 0.2f, 0) : Vector3.Zero;
     }
 }

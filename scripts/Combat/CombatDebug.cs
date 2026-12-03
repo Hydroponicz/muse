@@ -130,9 +130,14 @@ public partial class CombatDebug : Node
         var nearest = Dummies().Where(d => d.Health.Model.State == VitalState.Downed)
             .OrderBy(d => d.GlobalPosition.DistanceTo(Player.GlobalPosition))
             .FirstOrDefault(d => d.GlobalPosition.DistanceTo(Player.GlobalPosition) <= StabiliseRange);
-        if (nearest != null && Player.Health.Model.IsAlive && Input.IsActionPressed(GameActions.Interact))
+        Player.Treating = nearest != null && Player.Health.Model.IsAlive && Input.IsActionPressed(GameActions.Interact);
+        if (Player.Treating)
         {
             Treating = nearest;
+            // Face the casualty while treating.
+            var to = nearest!.GlobalPosition - Player.GlobalPosition;
+            if (to.LengthSquared() > 0.01f)
+                Player.Rotation = new Vector3(0, Mathf.Atan2(-to.X, -to.Z), 0);
             if (nearest.Health.Model.Stabilise(dt))
                 Treating = null;
         }
