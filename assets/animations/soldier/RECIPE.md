@@ -27,6 +27,10 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | downed | Soldier_Downed | loop | `--auto-trim --bone-offset Spine02:x:-10 --bone-offset Spine01:x:-8` (back was arched: "hump"), then `ground_fix.py --mode constant` (body floated 27 cm above the floor) | lying |
 | going_down | Soldier_GoingDown | oneshot | then `ground_fix.py --mode per-frame` (floated 12-39 cm) | one-shot, ends lying |
 | stabilise | Soldier_Revive | loop | `--auto-trim`, `ground_fix.py --mode constant` (placeholder: reads a bit like kneeling in pain) | kneeling |
+| prone_idle | Soldier_Prone_Idle_001 | loop | then `ground_fix.py --mode constant` (floated 12 cm). Propped on elbows, hands together: hand IK puts them on the weapon | lying |
+| prone_crawl | Soldier_Prone_Movement_001 | loop | then `ground_fix.py --mode per-frame` (floated 17-24 cm). Hips rise a lot mid-stride (placeholder) | speed measured when prone is built |
+| going_prone | Soldier_GoingProne | oneshot | then `ground_fix.py --mode per-frame` (floated 9-27 cm). Ends in a push-up (arms straight): blends into prone_idle. Moves ~1 m forward | one-shot |
+| exiting_prone | Soldier_Exiting_Prone | oneshot | then `ground_fix.py --mode per-frame` (floated 1-16 cm). Ends standing, hands up | one-shot |
 
 Native speed = the travel the tool removed (`root_speed_mps`), or for in-place clips the
 planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes into
