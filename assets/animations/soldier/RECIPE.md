@@ -14,6 +14,10 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | slide | Soldier_Slide | oneshot | | (timed to the gameplay slide) |
 | rifle_aim_turn_right | Soldier_Rifle_Aim | keep | | not used yet |
 
+| walk_back | Soldier_Walk_Backwards | loop | `--auto-trim --arm-swing 14 --bone-offset LeftForeArm:x:14 --bone-offset RightForeArm:x:14` (arms hung dead straight: leg-driven swing + slight elbow bend) | 0.77 m/s |
+| strafe_left | Soldier_Strafe_Left | loop | `--auto-trim --min-foot-gap 0.2 --bone-offset LeftArm:y:-20 --bone-offset RightArm:y:20` (crossing steps: legs spread only on frames where the feet get closer than 20 cm; arms held out from the body) | 0.60 m/s (stripped travel) |
+| strafe_right | mirrored strafe_left | loop | `tools/blender/mirror_animation.py` | 0.60 m/s |
+
 Native speed = the travel the tool removed (`root_speed_mps`), or for in-place clips the
 planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes into
 `scripts/Characters/AnimationClips.cs` so playback speed matches movement speed.

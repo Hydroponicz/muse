@@ -36,6 +36,12 @@ p.add_argument("--bone-offset", action="append", default=[],
                     "bone's tip toward the character's LEFT. z = twist. "
                     "e.g. --bone-offset neck:x:16 (lift a craning head), --bone-offset RightArm:x:-40 (bring a "
                     "raised right arm down/back). Repeatable.")
+p.add_argument("--arm-swing", type=float, default=0.0,
+               help="add DEGREES of natural arm swing (each arm moves opposite its own-side leg, "
+                    "driven by the clip's leg motion); for clips whose arms hang still")
+p.add_argument("--min-foot-gap", type=float, default=0.0,
+               help="metres: on frames where the feet come closer than this sideways (crossing steps), "
+                    "angle both legs outward just enough to keep them apart; other frames untouched")
 p.add_argument("--auto-trim", action="store_true",
                help="loop mode: cut the clip at the frame whose pose best matches the first frame "
                     "(for clips that run past a whole number of strides)")
@@ -204,6 +210,78 @@ for spec in args.bone_offset:
             fc.keyframe_points.insert(f, q2[i], options={"FAST"})
     for fc in curves:
         fc.update()
+
+# Foot-gap guard: stop crossing steps by spreading the legs only on frames that need it.
+if args.min_foot_gap > 0:
+    import math as _m
+    from mathutils import Quaternion as _Q, Vector as _V
+    scene = bpy.context.scene
+    frames = sorted({k.co[0] for fc in action.fcurves for k in fc.keyframe_points})
+    needs = []
+    for f in frames:
+        scene.frame_set(int(f), subframe=f - int(f))
+        lf = arm.matrix_world @ arm.pose.bones["LeftFoot"].head
+        rf = arm.matrix_world @ arm.pose.bones["RightFoot"].head
+        hip_l = arm.matrix_world @ arm.pose.bones["LeftUpLeg"].head
+        leg_len = (hip_l - lf).length or 1.0
+        gap = lf.x - rf.x  # character's left is +X
+        shortfall = max(0.0, args.min_foot_gap - gap)
+        needs.append(_m.degrees(_m.atan2(shortfall / 2.0, leg_len)))
+    fixed_frames = sum(1 for n in needs if n > 0.01)
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        bone_name = f"{side}UpLeg"
+        bone = arm.data.bones[bone_name]
+        # Same convention as --bone-offset y: + moves a hanging bone's tip toward the character's left.
+        axis_local = (bone.matrix_local.to_3x3().inverted() @ _V((0, -1, 0))).normalized()
+        path = f'pose.bones["{bone_name}"].rotation_quaternion'
+        curves = sorted((fc for fc in action.fcurves if fc.data_path == path), key=lambda fc: fc.array_index)
+        rotations = [_Q([fc.evaluate(f) for fc in curves]) for f in frames]
+        for fc in curves:
+            fc.keyframe_points.clear()
+        for f, q, need in zip(frames, rotations, needs):
+            q2 = _Q(axis_local, _m.radians(sign * need)) @ q
+            for i, fc in enumerate(curves):
+                fc.keyframe_points.insert(f, q2[i], options={"FAST"})
+        for fc in curves:
+            fc.update()
+    print(f"FOOT_GAP_GUARD adjusted {fixed_frames}/{len(frames)} frames, max {max(needs):.1f} deg")
+
+# Arm swing driven by the legs: each upper arm pitches opposite to its own-side thigh.
+if args.arm_swing:
+    import math as _m
+    from mathutils import Quaternion as _Q, Vector as _V
+    scene = bpy.context.scene
+    frames = sorted({k.co[0] for fc in action.fcurves for k in fc.keyframe_points})
+    def thigh_pitch(side):
+        b = arm.pose.bones[f"{side}UpLeg"]
+        d = (arm.matrix_world.to_3x3() @ (b.tail - b.head)).normalized()
+        return _m.atan2(-d.y, -d.z)  # + = knee/foot forward (model front is -Y)
+    samples = {"Left": [], "Right": []}
+    for f in frames:
+        scene.frame_set(int(f), subframe=f - int(f))
+        for side in samples:
+            samples[side].append(thigh_pitch(side))
+    for side, values in samples.items():
+        mean = sum(values) / len(values)
+        peak = max(abs(v - mean) for v in values) or 1.0
+        bone_name = f"{side}Arm"
+        bone = arm.data.bones[bone_name]
+        # Model-space pitch axis (same convention as --bone-offset x): + swings a hanging arm forward.
+        axis_local = (bone.matrix_local.to_3x3().inverted() @ _V((-1, 0, 0))).normalized()
+        path = f'pose.bones["{bone_name}"].rotation_quaternion'
+        curves = sorted((fc for fc in action.fcurves if fc.data_path == path), key=lambda fc: fc.array_index)
+        if len(curves) != 4:
+            continue
+        rotations = [_Q([fc.evaluate(f) for fc in curves]) for f in frames]
+        for fc in curves:
+            fc.keyframe_points.clear()
+        for f, q, v in zip(frames, rotations, values):
+            angle = -args.arm_swing * (v - mean) / peak  # opposite to the same-side leg
+            q2 = _Q(axis_local, _m.radians(angle)) @ q
+            for i, fc in enumerate(curves):
+                fc.keyframe_points.insert(f, q2[i], options={"FAST"})
+        for fc in curves:
+            fc.update()
 
 # Replace meshes with one tiny triangle skinned to the root bone.
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:

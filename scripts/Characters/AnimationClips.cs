@@ -22,6 +22,9 @@ public static class SoldierClips
     public const string CrouchIdle = "crouch_idle";
     public const string CrouchWalk = "crouch_walk";
     public const string Slide = "slide";
+    public const string WalkBack = "walk_back";
+    public const string StrafeLeft = "strafe_left";
+    public const string StrafeRight = "strafe_right";
 
     private const string Dir = "res://assets/animations/soldier/";
 
@@ -37,5 +40,9 @@ public static class SoldierClips
         new(CrouchIdle, Dir + "crouch_idle.glb", Loop: true),
         new(CrouchWalk, Dir + "crouch_walk.glb", Loop: true, NativeSpeed: 1.51f),
         new(Slide, Dir + "slide.glb", Loop: false),
+        // Directional set, used while aiming (facing the camera, moving any direction).
+        new(WalkBack, Dir + "walk_back.glb", Loop: true, NativeSpeed: 0.77f),
+        new(StrafeLeft, Dir + "strafe_left.glb", Loop: true, NativeSpeed: 0.60f),
+        new(StrafeRight, Dir + "strafe_right.glb", Loop: true, NativeSpeed: 0.60f),
     };
 }

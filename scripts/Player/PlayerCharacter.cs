@@ -231,6 +231,10 @@ public partial class PlayerCharacter : CharacterBody3D
     private void UpdateModel()
     {
         _model.Speed = new Vector2(Velocity.X, Velocity.Z).Length();
+        // Velocity in the character's own frame (x = right, y = forward; forward is -Z).
+        var local = GlobalBasis.Inverse() * new Vector3(Velocity.X, 0, Velocity.Z);
+        _model.LocalVelocity = new Vector2(local.X, -local.Z);
+        _model.Directional = Input.IsActionPressed(GameActions.Aim) && Movement.Stance == Stance.Standing;
         _model.SlideDuration = Movement.Settings.SlideMaxDuration;
         _model.Stance = Movement.Stance switch
         {

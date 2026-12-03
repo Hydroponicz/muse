@@ -28,6 +28,18 @@ public partial class CharacterModel : Node3D
 
     /// <summary>Horizontal speed in m/s.</summary>
     public float Speed { get; set; }
+
+    /// <summary>Velocity relative to the character's facing (x = right, y = forward), m/s.</summary>
+    public Vector2 LocalVelocity { get; set; }
+
+    /// <summary>Use the directional set (walk / backpedal / strafes) instead of forward locomotion,
+    /// e.g. while aiming. Blends smoothly.</summary>
+    public bool Directional { get; set; }
+
+    /// <summary>Speed at which the directional clips sit in the blend (walking pace).</summary>
+    public float DirectionalSpeed { get; set; } = 1.4f;
+    private float _directionalMix;
+    private bool _hasDirectional;
     public ModelStance Stance { get; set; } = ModelStance.Stand;
     public float CrossFade { get; set; } = 0.2f;
 
@@ -101,6 +113,7 @@ public partial class CharacterModel : Node3D
             Tree.Set("parameters/slide_rate/scale", _slideLength / SlideDuration);
 
         ApplyLocomotion("stand", _standPoints);
+        ApplyDirectional((float)delta);
         ApplyLocomotion("crouch", _crouchPoints);
     }
 
@@ -117,6 +130,36 @@ public partial class CharacterModel : Node3D
         var scale = native > 0.05f ? Speed / native : 1f;
         Tree.Set($"parameters/{prefix}_rate/scale", Mathf.Clamp(scale, 0.4f, 2.2f));
     }
+
+    private void ApplyDirectional(float dt)
+    {
+        if (!_hasDirectional)
+            return;
+        _directionalMix = Mathf.MoveToward(_directionalMix, Directional ? 1f : 0f, dt / Mathf.Max(CrossFade, 0.05f));
+        Tree!.Set("parameters/dir_mix/blend_amount", _directionalMix);
+
+        var v = LocalVelocity;
+        var speed = v.Length();
+        // Blend position: direction at the clips' gameplay pace (clamped to the edge of the space).
+        var pos = speed > 0.01f ? v / Mathf.Max(speed, DirectionalSpeed) * Mathf.Min(speed, DirectionalSpeed) / DirectionalSpeed : Vector2.Zero;
+        Tree.Set("parameters/dir_blend/blend_position", pos);
+        // Playback rate from the authored pace of the clips in this direction.
+        if (speed > 0.05f)
+        {
+            var dir = v / speed;
+            var fwd = Mathf.Max(0f, dir.Y);
+            var back = Mathf.Max(0f, -dir.Y);
+            var side = Mathf.Abs(dir.X);
+            var native = (fwd * Native(SoldierClips.Walk) + back * Native(SoldierClips.WalkBack) + side * Native(SoldierClips.StrafeLeft)) / (fwd + back + side);
+            Tree.Set("parameters/dir_rate/scale", Mathf.Clamp(speed / Mathf.Max(native, 0.1f), 0.4f, 2.4f));
+        }
+        else
+        {
+            Tree.Set("parameters/dir_rate/scale", 1f);
+        }
+    }
+
+    private float Native(string clip) => Clips.FirstOrDefault(c => c.Name == clip)?.NativeSpeed ?? 1f;
 
     private static float NativeSpeedAt(List<(float Speed, float Native)> points, float speed)
     {
@@ -183,6 +226,24 @@ public partial class CharacterModel : Node3D
         root.AddNode("stand_rate", new AnimationNodeTimeScale());
         root.ConnectNode("stand_rate", 0, "stand_blend");
 
+        // Directional set (aiming): walk forward / backpedal / strafes around idle.
+        if (new[] { SoldierClips.WalkBack, SoldierClips.StrafeLeft, SoldierClips.StrafeRight, SoldierClips.Walk, SoldierClips.Idle }.All(_loaded.Contains))
+        {
+            _hasDirectional = true;
+            var dir = new AnimationNodeBlendSpace2D { Sync = false };
+            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Idle) }, Vector2.Zero, -1, "idle");
+            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Walk) }, new Vector2(0, 1), -1, "forward");
+            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.WalkBack) }, new Vector2(0, -1), -1, "back");
+            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.StrafeLeft) }, new Vector2(-1, 0), -1, "left");
+            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.StrafeRight) }, new Vector2(1, 0), -1, "right");
+            root.AddNode("dir_blend", dir);
+            root.AddNode("dir_rate", new AnimationNodeTimeScale());
+            root.ConnectNode("dir_rate", 0, "dir_blend");
+            root.AddNode("dir_mix", new AnimationNodeBlend2());
+            root.ConnectNode("dir_mix", 0, "stand_rate");
+            root.ConnectNode("dir_mix", 1, "dir_rate");
+        }
+
         var crouch = BuildLocomotion(new[] { SoldierClips.CrouchIdle, SoldierClips.CrouchWalk }, _crouchPoints);
         root.AddNode("crouch_blend", crouch);
         root.AddNode("crouch_rate", new AnimationNodeTimeScale());
@@ -198,7 +259,7 @@ public partial class CharacterModel : Node3D
         foreach (var s in Enum.GetValues<ModelStance>())
             stance.AddInput(StanceName(s));
         root.AddNode("stance", stance);
-        root.ConnectNode("stance", 0, "stand_rate");
+        root.ConnectNode("stance", 0, _hasDirectional ? "dir_mix" : "stand_rate");
         root.ConnectNode("stance", 1, "crouch_rate");
         root.ConnectNode("stance", 2, "slide_rate");
         root.ConnectNode("output", 0, "stance");
