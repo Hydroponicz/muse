@@ -25,6 +25,7 @@ public partial class HitBoxRig : Node3D
     public Skeleton3D Skeleton { get; set; } = null!;
     public HealthComponent Health { get; set; } = null!;
     public bool ShowBoxes { get; set; }
+    public bool ShowOrgans { get; set; }
 
     private readonly List<HitBox> _boxes = new();
     private readonly List<(Organ Organ, Node3D Node, float Radius)> _organs = new();
@@ -57,12 +58,19 @@ public partial class HitBoxRig : Node3D
     }
     public bool Built => _heart != null;
 
+    /// <summary>Show the body-part hitboxes (coloured capsules).</summary>
     public void SetVisible(bool visible)
     {
         ShowBoxes = visible;
         foreach (var b in _boxes)
             foreach (var c in b.GetChildren())
                 if (c is MeshInstance3D m) m.Visible = visible;
+    }
+
+    /// <summary>Show the organ/vessel volumes inside the body (drawn through the skin).</summary>
+    public void SetOrgansVisible(bool visible)
+    {
+        ShowOrgans = visible;
         foreach (var (_, node, _) in _organs)
             if (node.GetChildOrNull<MeshInstance3D>(0) is { } m) m.Visible = visible;
     }
@@ -118,7 +126,7 @@ public partial class HitBoxRig : Node3D
         var n = new Node3D { Name = $"{organ}" };
         Attach(bone).AddChild(n);
         n.Transform = Local(bone, new Transform3D(Basis.Identity, world));
-        n.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = radius, Height = radius * 2 }, Visible = ShowBoxes, MaterialOverride = Debug(new Color(0.9f, 0f, 0.25f, 0.8f)) });
+        n.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = radius, Height = radius * 2 }, Visible = ShowOrgans, MaterialOverride = Debug(OrganColor(organ)) });
         _organs.Add((organ, n, radius));
         return n;
     }
@@ -165,6 +173,15 @@ public partial class HitBoxRig : Node3D
         box.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = radius, Height = length + radius * 2 }, Visible = ShowBoxes, MaterialOverride = Debug(ZoneColor(zone)) });
         _boxes.Add(box);
     }
+
+    /// <summary>Instantly lethal = red, fast bleeds = orange/yellow, spine = purple.</summary>
+    private static Color OrganColor(Organ o) => o switch
+    {
+        Organ.Brain or Organ.Heart => new Color(1f, 0.05f, 0.1f, 0.9f),
+        Organ.UpperSpine or Organ.LowerSpine => new Color(0.75f, 0.3f, 1f, 0.9f),
+        Organ.NeckArtery or Organ.FemoralLeft or Organ.FemoralRight => new Color(1f, 0.45f, 0f, 0.9f),
+        _ => new Color(1f, 0.85f, 0.25f, 0.85f), // lungs, liver, kidneys
+    };
 
     private static Color ZoneColor(HitZone z) => z switch
     {

@@ -28,7 +28,7 @@ public partial class CombatDebug : Node
     private readonly List<IDisposable> _commands = new();
     private readonly PhysicsRayQueryParameters3D _ray = new() { CollideWithAreas = true, CollideWithBodies = true };
     private Label _hud = null!;
-    private bool _showBoxes;
+    private bool _showBoxes, _showOrgans;
 
     public override void _Ready()
     {
@@ -44,7 +44,9 @@ public partial class CombatDebug : Node
         void Add(DebugCommand c) => _commands.Add(r.Register(c));
         Add(DebugCommand.Toggle("Combat", "Test gun", () => TestGun, v => TestGun = v, "Fire shoots a debug hitscan from the chest toward the crosshair (until real weapons)"));
         Add(DebugCommand.Slider("Combat", "Test gun damage", () => ShotDamage, v => ShotDamage = v, 5f, 100f, 1f));
-        Add(DebugCommand.Toggle("Combat", "Show hitboxes", () => _showBoxes, v => { _showBoxes = v; foreach (var rig in Rigs()) rig.SetVisible(v); }));
+        Add(DebugCommand.Toggle("Combat", "Show hitboxes", () => _showBoxes, v => { _showBoxes = v; foreach (var rig in Rigs()) rig.SetVisible(v); }, "Body-part zones (head, chest, arms, legs...)"));
+        Add(DebugCommand.Toggle("Combat", "Show organs", () => _showOrgans, v => { _showOrgans = v; foreach (var rig in Rigs()) rig.SetOrgansVisible(v); },
+            "Organs inside the body: red = instant death (brain, heart), purple = spine, orange = arteries, yellow = lungs/liver/kidneys"));
         Add(DebugCommand.Action("Combat", "Explosion at crosshair", () => Explode(Player.CameraRig.AimPoint(200f, 1), 100f, 8f), "Lethal within ~3 m, weaker further out, nothing past 8 m"));
         Add(DebugCommand.Action("Combat", "Reset dummies", () => { foreach (var d in Dummies()) d.Reset(); }));
         Add(DebugCommand.Action("Combat", "Down all dummies", () => { foreach (var d in Dummies()) d.Health.Model.GoDown(); }));
