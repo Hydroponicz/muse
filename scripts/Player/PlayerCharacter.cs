@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Muse.Characters;
+using Muse.Combat;
 using Muse.Core.Debug;
 using Muse.Core.Input;
 using Muse.Core.Movement;
@@ -39,6 +40,10 @@ public partial class PlayerCharacter : CharacterBody3D
     private ImmediateMesh _skeletonMesh = null!;
     public bool ShowSkeleton { get; set; }
     public CharacterModel Model => _model;
+    public HealthComponent Health { get; private set; } = null!;
+    public HitBoxRig? HitBoxes { get; private set; }
+    /// <summary>The player's own hitboxes (excluded from the player's own shots).</summary>
+    public System.Collections.Generic.IEnumerable<HitBox> Rigs => HitBoxes?.Boxes ?? System.Array.Empty<HitBox>();
     private ShapeCast3D _headroom = null!;
     private Label3D _debugLabel = null!;
     private MeshInstance3D _laser = null!;
@@ -70,6 +75,13 @@ public partial class PlayerCharacter : CharacterBody3D
 
         _model = new CharacterModel { Name = "Soldier" };
         _visual.AddChild(_model);
+        Health = new HealthComponent { Name = "Health", DisplayName = "You" };
+        AddChild(Health);
+        Callable.From(() =>
+        {
+            HitBoxes = new HitBoxRig { Name = "HitBoxes", Skeleton = _model.Skeleton!, Health = Health };
+            AddChild(HitBoxes);
+        }).CallDeferred();
 
         // Grey-box capsule (debug toggle: Player → Show capsule).
         _capsuleVisual = new Node3D { Name = "Capsule", Visible = false };
@@ -171,6 +183,8 @@ public partial class PlayerCharacter : CharacterBody3D
         var aiming = Input.IsActionPressed(GameActions.Aim);
 
         var stick = Input.GetVector(GameActions.MoveLeft, GameActions.MoveRight, GameActions.MoveForward, GameActions.MoveBack);
+        if (!Health.Model.IsAlive)
+            stick = Vector2.Zero; // downed or dead: can't move (crawling is an open design question)
         var world = CameraRig.FlatRight * stick.X - CameraRig.FlatForward * stick.Y;
 
         Movement.SprintMode = InputDevices.Instance.ActiveFamily.IsGamepad() ? SprintMode.Toggle : SprintMode.Hold;

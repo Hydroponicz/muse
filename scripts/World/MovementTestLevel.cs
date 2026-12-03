@@ -86,6 +86,15 @@ public partial class MovementTestLevel : Node3D
         _player = new PlayerCharacter { Name = "Player", Position = new Vector3(0, 0.1f, 4) };
         AddChild(_player);
 
+        // Firing range: three dummies facing the player's start, behind the cover blocks.
+        for (var i = 0; i < 3; i++)
+        {
+            var dummy = new Muse.Combat.CombatCharacter { Name = $"Dummy{i + 1}", DisplayName = $"Dummy {i + 1}", Position = new Vector3(-4 + i * 4, 0, -22), RotationDegrees = new Vector3(0, 180, 0) };
+            AddChild(dummy);
+        }
+        _combat = new Muse.Combat.CombatDebug { Name = "Combat", Player = _player };
+        AddChild(_combat);
+
         BuildHud();
         _selfTest = OS.GetCmdlineUserArgs().Contains("--self-test");
 
@@ -127,6 +136,7 @@ public partial class MovementTestLevel : Node3D
     // Drives the real input actions and checks the character responds.
     // Prints SELFTEST PASS/FAIL and quits with exit code 0/1.
     private PlayerCharacter _player = null!;
+    private Muse.Combat.CombatDebug _combat = null!;
     private bool _selfTest;
     private float _t;
     private int _step;
@@ -148,6 +158,10 @@ public partial class MovementTestLevel : Node3D
     }
 
     private void Next() { _step++; _t = 0; }
+
+    private System.Collections.Generic.List<Muse.Combat.CombatCharacter> Dummies() =>
+        GetChildren().OfType<Muse.Combat.CombatCharacter>().OrderBy(d => d.Name.ToString()).ToList();
+    private Muse.Combat.CombatCharacter Dummy(int i) => Dummies()[i];
 
     private float _stallTime, _worstStall;
     private readonly System.Collections.Generic.List<float> _footSlide = new();
@@ -334,6 +348,49 @@ public partial class MovementTestLevel : Node3D
                 if (SlideCheck("backpedal")) { ReleaseAll(); Input.ActionRelease(GameActions.Aim); _step = 54; _t = 0; }
                 break;
             case 54 when _t > 0.5f:
+                _step = 60; _t = 0;
+                break;
+
+            // Health & damage: universal death rules on the firing-range dummies.
+            case 60:
+                foreach (var d in Dummies()) d.Reset();
+                Teleport(new Vector3(0, 0.05f, -14));
+                _step = 61; _t = 0;
+                break;
+            case 61 when _t > 0.5f:
+                {
+                    var d = Dummy(1);
+                    var head = d.HitBoxes.Boxes.First(b => b.Zone == Muse.Core.Combat.HitZone.Head).GlobalPosition;
+                    _combat.ShootRay(head + Vector3.Back * 4f, head);
+                    Check(d.Health.Model.IsDead, $"headshot kills instantly ({d.Health.Model.State}, {d.Health.Model.CauseOfDeath})");
+                    var a = Dummy(0);
+                    var chest = a.HitBoxes.Boxes.First(b => b.Zone == Muse.Core.Combat.HitZone.Abdomen).GlobalPosition;
+                    for (var i = 0; i < 4; i++) _combat.ShootRay(chest + Vector3.Back * 4f, chest);
+                    Check(a.Health.Model.State == Muse.Core.Combat.VitalState.Downed, $"body shots bring a dummy down, not dead ({a.Health.Model.State})");
+                    Teleport(a.GlobalPosition + Vector3.Back * 1.0f);
+                    Input.ActionPress(GameActions.Interact);
+                    _step = 62; _t = 0;
+                }
+                break;
+            case 62 when _t > Dummy(0).Health.Model.Settings.StabiliseSeconds + 0.5f:
+                Input.ActionRelease(GameActions.Interact);
+                Check(Dummy(0).Health.Model.State == Muse.Core.Combat.VitalState.Stabilised, $"holding Interact stabilises a downed dummy ({Dummy(0).Health.Model.State})");
+                {
+                    var c = Dummy(2);
+                    _combat.Explode(c.GlobalPosition + Vector3.Up * 0.5f, 100f, 8f);
+                    Check(c.Health.Model.IsDead, $"close explosion kills instantly ({c.Health.Model.State})");
+                    Dummy(1).Reset(); // stand back up before the heart shot (bones update next frame)
+                }
+                _step = 63; _t = 0;
+                break;
+            case 63 when _t > 0.3f:
+                {
+                    var d = Dummy(1);
+                    var heart = d.HitBoxes.HeartPosition;
+                    _combat.ShootRay(heart + d.GlobalBasis.Z * 4f, heart);
+                    Check(d.Health.Model.IsDead && (d.Health.Model.CauseOfDeath ?? "").Contains("heart"), $"heart shot kills instantly ({d.Health.Model.CauseOfDeath}; hit: {_combat.LastHit}; heart at {heart.Snapped(Vector3.One * 0.01f)})");
+                }
+                foreach (var d in Dummies()) d.Reset();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 1; _t = 0;
                 Input.ActionPress(GameActions.MoveForward);

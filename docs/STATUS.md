@@ -3,10 +3,9 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **next: 1.5 Health & damage.**
-`main` = v0.0.1-level build (commit 1266f97: input, debug menu, movement, camera).
-`preview` = everything since (soldier model + animations + foot IK etc.), signed off by the
-director in playtest #2 (closed); not yet merged to `main` (merge only when the director asks).
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **1.5 Health & damage in progress** (rules, hitboxes, dummies, stabilising built; waiting on downed/going-down/stabilising animations; playtest issue #4).
+`main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
+`preview` = 1.5 work in progress.
 
 ## Done
 | Task | What exists |
@@ -30,7 +29,14 @@ director in playtest #2 (closed); not yet merged to `main` (merge only when the 
   feel, landmarks with placement rules; intel/recon phase ideas 1–4 approved as a starting point.
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
 
-## Next up: 1.5 Health & damage (plan, to confirm with the director)
+## 1.5 Health & damage: built so far
+- `core/Muse.Core/Combat/Health.cs`: universal death rules, downed + bleed-out (60 s), stabilise (4 s hold), hits while downed cost 15 s and undo stabilisation; unit tested.
+- Hitboxes on skeleton bones (laid out on the REST pose, so they follow animation): head, heart (inside chest), chest, abdomen, arms, legs.
+- Firing range: 3 dummies (z = -22) with status labels; placeholder poses (crouch = downed, tipped over = dead) until animations/ragdolls.
+- Debug: test gun (Fire, from the chest; until weapons in 1.6), damage slider, show hitboxes, explosion at crosshair, reset/down dummies, bleed-out seconds, player god mode/hurt/down/kill/revive. Hold Interact near a downed character to stabilise.
+- Player: has health + hitboxes; can't move while downed/dead.
+
+## Original 1.5 plan
 - Hit zones per character (head, heart/chest, torso, limbs), explosions.
 - Universal death rules + downed state with bleed-out timer and stabilising (by a teammate/player).
 - Animations needed (prompts already given to the director): downed (lying wounded), going down
