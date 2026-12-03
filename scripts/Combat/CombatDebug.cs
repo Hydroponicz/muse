@@ -20,6 +20,10 @@ public partial class CombatDebug : Node
     public PlayerCharacter Player { get; set; } = null!;
     public bool TestGun { get; set; } = true;
     public float ShotDamage { get; set; } = 34f;
+    /// <summary>Minimum seconds between pistol shots (semi-auto: one shot per trigger pull).</summary>
+    public float FireInterval { get; set; } = 0.15f;
+    private float _sinceShot = 999f;
+    public int ShotsFired { get; private set; }
     public float StabiliseRange { get; set; } = 1.6f;
 
     public string LastHit { get; private set; } = "";
@@ -42,8 +46,8 @@ public partial class CombatDebug : Node
 
         var r = DebugCommands.Registry;
         void Add(DebugCommand c) => _commands.Add(r.Register(c));
-        Add(DebugCommand.Toggle("Combat", "Test gun", () => TestGun, v => TestGun = v, "Fire shoots a debug hitscan from the chest toward the crosshair (until real weapons)"));
-        Add(DebugCommand.Slider("Combat", "Test gun damage", () => ShotDamage, v => ShotDamage = v, 5f, 100f, 1f));
+        Add(DebugCommand.Toggle("Combat", "Debug pistol", () => TestGun, v => TestGun = v, "Semi-auto: one shot per trigger pull, along the aim laser (until real weapons)"));
+        Add(DebugCommand.Slider("Combat", "Debug pistol damage", () => ShotDamage, v => ShotDamage = v, 5f, 100f, 1f));
         Add(DebugCommand.Toggle("Combat", "Show hitboxes", () => _showBoxes, v => { _showBoxes = v; foreach (var rig in Rigs()) rig.SetVisible(v); }, "Body-part zones (head, chest, arms, legs...)"));
         Add(DebugCommand.Toggle("Combat", "Show organs", () => _showOrgans, v => { _showOrgans = v; foreach (var rig in Rigs()) rig.SetOrgansVisible(v); },
             "Organs inside the body: red = instant death (brain, heart), purple = spine, orange = arteries, yellow = lungs/liver/kidneys"));
@@ -63,14 +67,20 @@ public partial class CombatDebug : Node
         foreach (var c in _commands) c.Dispose();
     }
 
-    public override void _UnhandledInput(InputEvent e)
-    {
-        if (TestGun && Player.Health.Model.IsAlive && e.IsActionPressed(GameActions.Fire))
-            Shoot();
-    }
+
 
     public override void _PhysicsProcess(double delta)
     {
+        // Debug pistol, semi-auto: fires on the press only (an analogue trigger sends a stream
+        // of events while held, which made it shoot every frame).
+        _sinceShot += (float)delta;
+        if (TestGun && Player.Health.Model.IsAlive && Input.IsActionJustPressed(GameActions.Fire) && _sinceShot >= FireInterval
+            && !(DebugMenu.Instance?.IsOpen ?? false))
+        {
+            _sinceShot = 0f;
+            ShotsFired++;
+            Shoot();
+        }
         UpdateStabilising((float)delta);
         var p = Player.Health;
         _hud.Text = (p.Model.State switch

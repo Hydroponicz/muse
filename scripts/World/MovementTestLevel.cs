@@ -222,6 +222,7 @@ public partial class MovementTestLevel : Node3D
     private int _reversals;
     private int _clipFrames;
     private float _maxHead;
+    private int _shotsBefore;
     private float _gapMin, _gapMax;
     private float _footWorst;
     private int _contactFrames, _sprintFrames;
@@ -409,6 +410,13 @@ public partial class MovementTestLevel : Node3D
                     var ok = target != null ? _combat.LastHit.StartsWith(target.Health.DisplayName) : !_combat.LastHit.Contains("Dummy");
                     Check(ok, $"test gun hits where the laser points (laser on {(target != null ? target.Health.DisplayName + " " + target.Zone : "nothing")} at {end.Snapped(Vector3.One * 0.01f)}; gun hit: {_combat.LastHit})");
                 }
+                _shotsBefore = _combat.ShotsFired;
+                Input.ActionPress(GameActions.Fire); // hold the trigger
+                _step = 65; _t = 0;
+                break;
+            case 65 when _t > 0.6f:
+                Input.ActionRelease(GameActions.Fire);
+                Check(_combat.ShotsFired - _shotsBefore == 1, $"debug pistol is semi-auto: holding the trigger fires once ({_combat.ShotsFired - _shotsBefore} shots)");
                 foreach (var d in Dummies()) d.Reset();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 1; _t = 0;
@@ -711,7 +719,7 @@ public partial class MovementTestLevel : Node3D
                      (GameActions.Crouch, "Crouch  (while sprinting: slide)"),
                      (GameActions.Aim, "Aim"),
                      (GameActions.SwapShoulder, "Swap shoulder"),
-                     (GameActions.Fire, "Test gun (debug: shoots where the aim laser points)"),
+                     (GameActions.Fire, "Debug pistol (semi-auto, shoots along the aim laser)"),
                      (GameActions.Interact, "Hold next to a downed character: stabilise"),
                      (GameActions.DebugMenu, "Debug menu"),
                  })

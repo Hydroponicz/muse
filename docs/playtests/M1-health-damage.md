@@ -1,7 +1,7 @@
 # Playtest: health & damage (M1 task 1.5, part 1)
 
 Pull `preview`, Build, Play. Firing range: three dummies straight ahead behind the cover blocks.
-Fire (R2 / LMB) uses the debug **test gun** (shots come from the chest toward the crosshair;
+Fire (R2 / LMB) uses the semi-auto **debug pistol** (shots come from the chest toward the crosshair;
 real weapons come in 1.6). Debug → Combat / Player for the tools below.
 
 - [ ] Shooting a dummy in the head kills it instantly (label: DEAD (shot to the head)).

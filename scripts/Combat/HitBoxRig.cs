@@ -81,7 +81,8 @@ public partial class HitBoxRig : Node3D
     {
         Pose(out var at);
         // Zone, bone the box rides on, from-point, to-point, radius (metres).
-        Capsule(HitZone.Head, "Head", at("Head"), at("head_end"), 0.11f);
+        // Head: fitted to the placeholder soldier (pulled in from the top and bottom); re-fit for final models.
+        Capsule(HitZone.Head, "Head", at("Head").Lerp(at("head_end"), 0.15f), at("Head").Lerp(at("head_end"), 0.8f), 0.09f);
         Capsule(HitZone.Chest, "Spine", at("Spine01"), at("neck"), 0.17f);
         Capsule(HitZone.Abdomen, "Spine02", at("Hips"), at("Spine01"), 0.16f);
         foreach (var side in new[] { "Left", "Right" })
