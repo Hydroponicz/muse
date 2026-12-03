@@ -11,26 +11,21 @@ using Muse.Player;
 namespace Muse.Combat;
 
 /// <summary>
-/// Combat test tools for task 1.5 (until real weapons in 1.6): a debug test gun that fires
-/// from the chest toward the crosshair (shots stop at walls), explosions at the crosshair,
-/// stabilising downed characters by holding Interact, and player health handling.
+/// Combat test tools: explosions at the crosshair, stabilising downed characters by holding
+/// Interact, player health, hitbox/organ display, test shots for the self-test, and the
+/// combat HUD (health, last hit). The player's weapons are <see cref="PlayerWeapons"/>.
 /// </summary>
 public partial class CombatDebug : Node
 {
     public PlayerCharacter Player { get; set; } = null!;
-    public bool TestGun { get; set; } = true;
+    /// <summary>Damage of the self-test's scripted shots.</summary>
     public float ShotDamage { get; set; } = 34f;
-    /// <summary>Minimum seconds between pistol shots (semi-auto: one shot per trigger pull).</summary>
-    public float FireInterval { get; set; } = 0.15f;
-    private float _sinceShot = 999f;
-    public int ShotsFired { get; private set; }
     public float StabiliseRange { get; set; } = 1.6f;
 
     public string LastHit { get; private set; } = "";
     public CombatCharacter? Treating { get; private set; }
 
     private readonly List<IDisposable> _commands = new();
-    private readonly PhysicsRayQueryParameters3D _ray = new() { CollideWithAreas = true, CollideWithBodies = true };
     private Label _hud = null!;
     private bool _showBoxes, _showOrgans;
 
@@ -46,8 +41,6 @@ public partial class CombatDebug : Node
 
         var r = DebugCommands.Registry;
         void Add(DebugCommand c) => _commands.Add(r.Register(c));
-        Add(DebugCommand.Toggle("Combat", "Debug pistol", () => TestGun, v => TestGun = v, "Semi-auto: one shot per trigger pull, along the aim laser (until real weapons)"));
-        Add(DebugCommand.Slider("Combat", "Debug pistol damage", () => ShotDamage, v => ShotDamage = v, 5f, 100f, 1f));
         Add(DebugCommand.Toggle("Combat", "Show hitboxes", () => _showBoxes, v => { _showBoxes = v; foreach (var rig in Rigs()) rig.SetVisible(v); }, "Body-part zones (head, chest, arms, legs...)"));
         Add(DebugCommand.Toggle("Combat", "Show organs", () => _showOrgans, v => { _showOrgans = v; foreach (var rig in Rigs()) rig.SetOrgansVisible(v); },
             "Organs inside the body: red = instant death (brain, heart), purple = spine, orange = arteries, yellow = lungs/liver/kidneys"));
@@ -62,8 +55,18 @@ public partial class CombatDebug : Node
         Add(DebugCommand.Action("Player", "Revive player", () => Player.Health.Model.Reset()));
     }
 
+    public override void _EnterTree() => Ballistics.Reported += OnBullet;
+
+    private void OnBullet(string what)
+    {
+        LastHit = what;
+        if (what is not ("miss" or "wall"))
+            DebugMenu.Instance?.Log($"Hit {what}");
+    }
+
     public override void _ExitTree()
     {
+        Ballistics.Reported -= OnBullet;
         foreach (var c in _commands) c.Dispose();
     }
 
@@ -71,16 +74,6 @@ public partial class CombatDebug : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        // Debug pistol, semi-auto: fires on the press only (an analogue trigger sends a stream
-        // of events while held, which made it shoot every frame).
-        _sinceShot += (float)delta;
-        if (TestGun && Player.Health.Model.IsAlive && Input.IsActionJustPressed(GameActions.Fire) && _sinceShot >= FireInterval
-            && !(DebugMenu.Instance?.IsOpen ?? false))
-        {
-            _sinceShot = 0f;
-            ShotsFired++;
-            Shoot();
-        }
         UpdateStabilising((float)delta);
         var p = Player.Health;
         _hud.Text = (p.Model.State switch
@@ -93,36 +86,16 @@ public partial class CombatDebug : Node
                     (Treating != null ? $"\nStabilising {Treating.DisplayName}: {Treating.Health.Model.StabiliseProgress / Treating.Health.Model.Settings.StabiliseSeconds * 100:0}%" : "");
     }
 
-    /// <summary>Hitscan from the chest toward the crosshair point; stops at the first wall or body part.</summary>
+    /// <summary>Scripted shot along the aim laser's path (self-test).</summary>
     public HitZone? Shoot()
     {
-        // Exactly the path the aim laser shows.
         var (from, to, _, _) = Player.ShotPath(1 | HitBoxRig.HitBoxLayer);
         return ShootRay(from, to + (to - from).Normalized() * 0.05f);
     }
 
-    public HitZone? ShootRay(Vector3 from, Vector3 target)
-    {
-        var dir = (target - from).Normalized();
-        _ray.From = from;
-        _ray.To = from + dir * 300f;
-        _ray.CollisionMask = 1 | HitBoxRig.HitBoxLayer;
-        _ray.Exclude = new Godot.Collections.Array<Rid>(Player.Rigs.Select(b => b.GetRid()));
-        var hit = GetViewport().GetWorld3D().DirectSpaceState.IntersectRay(_ray);
-        if (hit.Count == 0 || hit["collider"].As<GodotObject>() is not HitBox box)
-        {
-            LastHit = hit.Count > 0 ? "wall" : "miss";
-            return null;
-        }
-        var zone = box.Zone;
-        var organs = box.Rig.OrgansHit((Vector3)hit["position"], dir);
-        box.Health.TakeDamage(new Damage(zone, DamageType.Bullet, ShotDamage, organs));
-        var m = box.Health.Model;
-        LastHit = $"{box.Health.DisplayName} {zone}" + (organs.Count > 0 ? $" ({string.Join(", ", organs.Select(Anatomy.Name))})" : " (flesh)") +
-                  $" → {m.State}" + (m.BleedPerSecond > 0 && !m.IsDead ? $", bleeding {m.BleedPerSecond:0.#}/s" : "");
-        DebugMenu.Instance?.Log($"Hit {LastHit}");
-        return zone;
-    }
+    /// <summary>Scripted shot between two points (self-test).</summary>
+    public HitZone? ShootRay(Vector3 from, Vector3 target) =>
+        Ballistics.Fire(GetViewport().GetWorld3D(), from, target - from, 300f, ShotDamage, Player.Rigs.Select(b => b.GetRid())).Zone;
 
     public void Explode(Vector3 at, float maxDamage, float radius)
     {

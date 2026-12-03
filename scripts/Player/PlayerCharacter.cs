@@ -50,7 +50,8 @@ public partial class PlayerCharacter : CharacterBody3D
     public (Vector3 From, Vector3 To, bool Blocked, Godot.Collections.Dictionary Hit) ShotPath(uint mask)
     {
         var exclude = new Godot.Collections.Array<Rid>(Rigs.Select(b => b.GetRid()));
-        var from = GlobalPosition + Vector3.Up * 1.4f; // chest; the gun barrel once weapons exist (1.6)
+        // From the gun's muzzle (not the camera), so shots can't go around corners the gun can't clear.
+        var from = Weapons?.MuzzlePosition ?? GlobalPosition + Vector3.Up * 1.4f;
         var aimed = CameraRig.AimPoint(300f, mask, exclude);
         _laserRay.From = from;
         _laserRay.To = from + (aimed - from).Normalized() * Mathf.Max(from.DistanceTo(aimed) + 0.3f, 1f);
@@ -63,6 +64,7 @@ public partial class PlayerCharacter : CharacterBody3D
         return (from, end, blocked, hit);
     }
     public HealthComponent Health { get; private set; } = null!;
+    public PlayerWeapons? Weapons { get; private set; }
     public HitBoxRig? HitBoxes { get; private set; }
     /// <summary>The player's own hitboxes (excluded from the player's own shots).</summary>
     public System.Collections.Generic.IEnumerable<HitBox> Rigs => HitBoxes?.Boxes ?? System.Array.Empty<HitBox>();
@@ -99,6 +101,8 @@ public partial class PlayerCharacter : CharacterBody3D
         _visual.AddChild(_model);
         Health = new HealthComponent { Name = "Health", DisplayName = "You" };
         AddChild(Health);
+        Weapons = new PlayerWeapons { Name = "Weapons", Player = this };
+        AddChild(Weapons);
         Callable.From(() =>
         {
             HitBoxes = new HitBoxRig { Name = "HitBoxes", Skeleton = _model.Skeleton!, Health = Health };
@@ -202,7 +206,9 @@ public partial class PlayerCharacter : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         var dt = (float)delta;
-        var aiming = Input.IsActionPressed(GameActions.Aim);
+        var aimHeld = Input.IsActionPressed(GameActions.Aim);
+        // Pointing the weapon (aiming, or just hip-fired): face the crosshair, aiming speed limits.
+        var aiming = aimHeld || (Weapons?.Pointing ?? false);
 
         var stick = Input.GetVector(GameActions.MoveLeft, GameActions.MoveRight, GameActions.MoveForward, GameActions.MoveBack);
         if (!Health.Model.IsAlive)
@@ -232,7 +238,7 @@ public partial class PlayerCharacter : CharacterBody3D
         UpdateStanceShape(dt);
         UpdateFacing(aiming, dt);
 
-        CameraRig.Aiming = aiming;
+        CameraRig.Aiming = aimHeld; // zoom only when actually aiming
         CameraRig.Crouched = Movement.Stance != Stance.Standing;
 
         if (_debugLabel.Visible = ShowDebug)
@@ -271,7 +277,7 @@ public partial class PlayerCharacter : CharacterBody3D
         // Velocity in the character's own frame (x = right, y = forward; forward is -Z).
         var local = GlobalBasis.Inverse() * new Vector3(Velocity.X, 0, Velocity.Z);
         _model.LocalVelocity = new Vector2(local.X, -local.Z);
-        _model.Directional = Input.IsActionPressed(GameActions.Aim) && Movement.Stance == Stance.Standing;
+        _model.Directional = (Input.IsActionPressed(GameActions.Aim) || (Weapons?.Pointing ?? false)) && Movement.Stance == Stance.Standing;
         _model.SlideDuration = Movement.Settings.SlideMaxDuration;
         _model.Lifeless = Health.Model.IsDead;
         _model.Stance = !Health.Model.IsAlive ? ModelStance.Down
@@ -351,10 +357,10 @@ public partial class PlayerCharacter : CharacterBody3D
         _laser.Visible = _laserDot.Visible = ShowAimLaser;
         if (!ShowAimLaser)
             return;
-        // Same path the gun uses: from the body (barrel later) to whatever it actually hits.
+        // Same path the gun uses: from the muzzle to whatever it actually hits.
         var (from, to, blocked, _) = ShotPath(1 | Muse.Combat.HitBoxRig.HitBoxLayer);
         _laserMaterial.AlbedoColor = blocked ? new Color(1f, 0.15f, 0.15f) : new Color(0.75f, 0.2f, 1f);
-        // Unit box stretched from the chest to the hit point.
+        // Unit box stretched from the muzzle to the hit point.
         var length = from.DistanceTo(to);
         if (length > 0.01f)
         {
@@ -423,7 +429,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Animation", "Leg twist strength", () => _model.TwistStrength, v => _model.TwistStrength = v, 0f, 1f, 0.05f, "Share of the movement angle the legs turn toward (lower = pelvis stays closer to the chest)"));
         Add(DebugCommand.Slider("Animation", "Diagonal leg twist", () => _model.DiagonalTwist, v => _model.DiagonalTwist = v, 0f, 60f, 1f, "With strafe clips: leg turn on diagonals while aiming (degrees)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
-        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the chest to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
+        Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the muzzle to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));
         Add(DebugCommand.Action("Player", "Teleport to spawn", () => { GlobalPosition = _spawn; Velocity = Vector3.Zero; }));
         Add(DebugCommand.Slider("Movement", "Run speed", () => s.RunSpeed, v => s.RunSpeed = v, 1f, 8f, 0.1f));

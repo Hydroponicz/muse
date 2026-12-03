@@ -3,9 +3,9 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **1.5 Health & damage done** (playtest #4 closed; crawl parked). **Next: 1.6 Weapons** (to confirm with the director).
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.5 done and playtested. **1.6 Weapons built, waiting for the director's playtest** (`docs/playtests/M1-weapons.md`).
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
-`preview` = task 1.5 (not yet merged to `main`; merge only when the director asks).
+`preview` = task 1.6 weapons (merge to `main` only when the director asks).
 
 ## Done
 | Task | What exists |
@@ -31,11 +31,29 @@ _Last updated: 2026-12-03_
   attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
 
-## 1.5 Health & damage: built so far
+## 1.6 Weapons: built
+- Rules: `core/Muse.Core/Combat/Weapons.cs` (WeaponDefinition data, WeaponState: fire modes, rate of fire,
+  ammo, reload with magazine seated at 70%, chambered round, spread/bloom; RecoilModel), unit tested.
+- Assets: `assets/weapons/rifle.glb` + `pistol.glb` (real size, magazine and red dot as separate parts,
+  named points Muzzle/GripR/GripL/MagWell/OpticMount/Stock), `tools/blender/prepare_weapon.py`.
+- `scripts/Combat/WeaponRig.cs` (skeleton modifier, runs last): weapon placement per carry mode
+  (low ready / aim / high ready / sprint, blended), holsters (rifle on the back, pistol on the right
+  thigh), bladed stance with the rifle, spine follows aim pitch, two-bone arm IK onto the grips
+  (collarbone reaches when needed), procedural reload choreography and draw/holster.
+- `scripts/Combat/PlayerWeapons.cs`: input, shots from the muzzle (`PlayerCharacter.ShotPath`),
+  hip fire raises the weapon and waits until facing the crosshair, recoil, obstruction (barrel
+  reach + 8 cm margin -> high ready, can't fire), blocked-shot red ✕, effects (flash, tracer,
+  impacts, bullet holes, dropped magazines), rumble, ammo HUD, Debug → Weapons.
+- `scripts/Combat/Ballistics.cs`: hitscan + organ resolution shared by weapons and tests.
+- Weapon clips (rifle idle/aim/high ready, pistol aim) are imported but not used: poses are
+  procedural with hand IK; the reload clips were unusable (procedural reload instead).
+- Not yet: sounds, finger poses (no finger bones), attachments switching, enemy weapons.
+
+## 1.5 Health & damage: built
 - `core/Muse.Core/Combat/Health.cs`: universal death rules, downed + bleed-out (60 s), stabilise (4 s hold), hits while downed cost 15 s and undo stabilisation; unit tested.
 - Hitboxes on skeleton bones (laid out on the REST pose, so they follow animation): head, heart (inside chest), chest, abdomen, arms, legs.
 - Firing range: 3 dummies (z = -22) with status labels; placeholder poses (crouch = downed, tipped over = dead) until animations/ragdolls.
-- Debug: test gun (Fire, from the chest; until weapons in 1.6), damage slider, show hitboxes, explosion at crosshair, reset/down dummies, bleed-out seconds, player god mode/hurt/down/kill/revive. Hold Interact near a downed character to stabilise.
+- Debug: (test gun replaced by the real weapons in 1.6), show hitboxes, explosion at crosshair, reset/down dummies, bleed-out seconds, player god mode/hurt/down/kill/revive. Hold Interact near a downed character to stabilise.
 - Player: has health + hitboxes; can't move while downed/dead.
 - **Organ model (approved)**: `core/Muse.Core/Combat/Organs.cs` effects table (brain/upper spine/heart
   instant; neck artery 12/s, femoral 8/s, liver 5/s, lung 3.5/s, kidney 3/s bleed; lower spine =

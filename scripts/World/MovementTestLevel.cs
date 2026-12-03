@@ -95,6 +95,8 @@ public partial class MovementTestLevel : Node3D
         _combat = new Muse.Combat.CombatDebug { Name = "Combat", Player = _player };
         AddChild(_combat);
 
+        _levelCommands.Add(Muse.Debug.DebugCommands.Registry.Register(Muse.Core.Debug.DebugCommand.Action("Level", "Teleport: facing a wall (weapon test)", TeleportFacingWall,
+            "Right up against the long wall: the weapon should pull in (high ready) and refuse to fire")));
         BuildHud();
         _selfTest = OS.GetCmdlineUserArgs().Contains("--self-test");
 
@@ -125,6 +127,13 @@ public partial class MovementTestLevel : Node3D
     }
 
     private readonly System.Collections.Generic.List<System.IDisposable> _levelCommands = new();
+
+    /// <summary>Right up against the long wall, facing it (weapon obstruction / high ready).</summary>
+    private void TeleportFacingWall()
+    {
+        Teleport(new Vector3(-12f, 0.05f, -15.25f));
+        _player.CameraRig.AddLook(-_player.CameraRig.Yaw, -_player.CameraRig.Pitch);
+    }
 
     public override void _ExitTree()
     {
@@ -222,7 +231,7 @@ public partial class MovementTestLevel : Node3D
     private int _reversals;
     private int _clipFrames;
     private float _maxHead;
-    private int _shotsBefore;
+    private int _shotsBefore, _ammoBefore;
     private float _gapMin, _gapMax;
     private float _footWorst;
     private int _contactFrames, _sprintFrames;
@@ -408,20 +417,113 @@ public partial class MovementTestLevel : Node3D
                 break;
             case 64 when _t > 0.6f:
                 {
-                    // The test gun must hit exactly what the aim laser points at.
+                    // Scripted shot along the laser hits exactly what the laser points at.
                     var (_, end, _, hit) = _player.ShotPath(1 | Muse.Combat.HitBoxRig.HitBoxLayer);
                     var target = hit.Count > 0 ? hit["collider"].As<GodotObject>() as Muse.Combat.HitBox : null;
                     _combat.Shoot();
                     var ok = target != null ? _combat.LastHit.StartsWith(target.Health.DisplayName) : !_combat.LastHit.Contains("Dummy");
-                    Check(ok, $"test gun hits where the laser points (laser on {(target != null ? target.Health.DisplayName + " " + target.Zone : "nothing")} at {end.Snapped(Vector3.One * 0.01f)}; gun hit: {_combat.LastHit})");
+                    Check(ok, $"shots hit where the laser points (laser on {(target != null ? target.Health.DisplayName + " " + target.Zone : "nothing")} at {end.Snapped(Vector3.One * 0.01f)}; hit: {_combat.LastHit})");
                 }
-                _shotsBefore = _combat.ShotsFired;
-                Input.ActionPress(GameActions.Fire); // hold the trigger
+                foreach (var d in Dummies()) d.Reset();
+                Input.ActionPress(GameActions.Aim);
                 _step = 65; _t = 0;
                 break;
-            case 65 when _t > 0.6f:
+            case 65 when _t > 0.8f:
+                {
+                    // Weapons (1.6): the rifle is in the hands, shots start at its muzzle.
+                    var w = _player.Weapons!;
+                    var muzzle = w.MuzzlePosition;
+                    var wrist = w.Rig!.RightWristWorld;
+                    Check(w.ActiveView!.Drawn >= 0.99f && w.Active!.Definition.Name == "Carbine", $"starts with the rifle drawn ({w.Active!.Definition.Name}, drawn {w.ActiveView.Drawn:0.00})");
+                    Check(wrist.DistanceTo(w.ActiveView.GripR.GlobalPosition) < 0.15f, $"right hand on the grip ({wrist.DistanceTo(w.ActiveView.GripR.GlobalPosition) * 100:0} cm)");
+                    Check(_player.ShotPath(1).From.DistanceTo(muzzle) < 0.01f && muzzle.Y > 1.2f, $"shots start at the muzzle ({muzzle.Snapped(Vector3.One * 0.01f)})");
+                    _shotsBefore = w.ShotsFired;
+                    _ammoBefore = w.Active!.Magazine;
+                    Input.ActionPress(GameActions.Fire);
+                }
+                _step = 66; _t = 0;
+                break;
+            case 66 when _t > 0.5f:
+                {
+                    Input.ActionRelease(GameActions.Fire);
+                    var w = _player.Weapons!;
+                    var shots = w.ShotsFired - _shotsBefore;
+                    Check(shots >= 5 && shots <= 8, $"rifle is full auto: 0.5 s of trigger fired {shots} shots");
+                    Check(w.Active!.Magazine == _ammoBefore - shots, $"each shot uses a round ({_ammoBefore} -> {w.Active.Magazine})");
+                    Check(w.LastHit.Box != null, $"rifle hits the dummy in front ({w.LastResult})");
+                    Input.ActionPress(GameActions.Reload);
+                }
+                _step = 67; _t = 0;
+                break;
+            case 67 when _t > 0.1f && _t < 0.2f:
+                Input.ActionRelease(GameActions.Reload);
+                Check(_player.Weapons!.Active!.Reloading, "reload starts");
+                _step = 68; _t = 0;
+                break;
+            case 68 when _t > _player.Weapons!.Active!.Definition.ReloadSeconds + 0.3f:
+                {
+                    var w = _player.Weapons!;
+                    Check(!w.Active!.Reloading && w.Active.Magazine == w.Active.Definition.MagazineSize + 1, $"reload fills the magazine (+1 chambered: {w.Active.Magazine})");
+                    Input.ActionPress(GameActions.NextWeapon);
+                }
+                _step = 69; _t = 0;
+                break;
+            case 69 when _t > 1.4f:
+                {
+                    Input.ActionRelease(GameActions.NextWeapon);
+                    var w = _player.Weapons!;
+                    Check(w.Active!.Definition.Name == "Pistol" && w.ActiveView!.Drawn >= 0.99f && w.Rig!.Weapons[0].Drawn <= 0.01f, $"switch: pistol drawn, rifle slung ({w.Active.Definition.Name}, drawn {w.ActiveView!.Drawn:0.00})");
+                    _shotsBefore = w.ShotsFired;
+                    Input.ActionPress(GameActions.Fire);
+                }
+                _step = 70; _t = 0;
+                break;
+            case 70 when _t > 0.6f:
                 Input.ActionRelease(GameActions.Fire);
-                Check(_combat.ShotsFired - _shotsBefore == 1, $"debug pistol is semi-auto: holding the trigger fires once ({_combat.ShotsFired - _shotsBefore} shots)");
+                Check(_player.Weapons!.ShotsFired - _shotsBefore == 1, $"pistol is semi-auto: holding the trigger fires once ({_player.Weapons!.ShotsFired - _shotsBefore} shots)");
+                Input.ActionPress(GameActions.NextWeapon); // back to the (longer) rifle for the wall check
+                _step = 75; _t = 0;
+                break;
+            case 75 when _t > 0.1f && _t < 0.2f:
+                Input.ActionRelease(GameActions.NextWeapon);
+                _step = 76; _t = 0;
+                break;
+            case 76 when _t > 1.4f:
+                // Obstruction: right up against the long wall (its face is at z = -15.7), facing it.
+                TeleportFacingWall();
+                _step = 71; _t = 0;
+                break;
+            case 71 when _t > 0.8f:
+                {
+                    var w = _player.Weapons!;
+                    _shotsBefore = w.ShotsFired;
+                    Check(w.Obstructed && w.Active!.Definition.Name == "Carbine", $"rifle barrel against the wall: weapon pulled in (obstructed={w.Obstructed}, {w.Active!.Definition.Name})");
+                    Input.ActionPress(GameActions.Fire);
+                }
+                _step = 72; _t = 0;
+                break;
+            case 72 when _t > 0.3f:
+                Input.ActionRelease(GameActions.Fire);
+                Check(_player.Weapons!.ShotsFired == _shotsBefore, $"can't fire while obstructed ({_player.Weapons!.ShotsFired - _shotsBefore} shots)");
+                Teleport(new Vector3(-12f, 0.05f, -13.5f));
+                _step = 73; _t = 0;
+                break;
+            case 73 when _t > 0.6f:
+                Check(!_player.Weapons!.Obstructed, "stepping back from the wall frees the weapon");
+                // Peeking past the end of the long wall (x = -7): the camera sees past it, the muzzle doesn't.
+                Teleport(new Vector3(-7.4f, 0.05f, -14.0f));
+                _player.CameraRig.AddLook(-_player.CameraRig.Yaw, -_player.CameraRig.Pitch);
+                _step = 77; _t = 0;
+                break;
+            case 77 when _t > 0.8f:
+                {
+                    var w = _player.Weapons!;
+                    Check(w.BlockedAt != null && !w.Obstructed, $"peeking past a corner: crosshair marks where the blocked shot would land ({(w.BlockedAt?.Snapped(Vector3.One * 0.01f).ToString() ?? "no mark")})");
+                    Input.ActionRelease(GameActions.Aim);
+                }
+                _step = 74; _t = 0;
+                break;
+            case 74:
                 foreach (var d in Dummies()) d.Reset();
                 Teleport(new Vector3(0, 0.05f, 4));
                 _step = 1; _t = 0;
@@ -714,7 +816,7 @@ public partial class MovementTestLevel : Node3D
         var help = new VBoxContainer
         {
             AnchorTop = 1, AnchorBottom = 1,
-            OffsetLeft = 20, OffsetTop = -300, OffsetBottom = -20, OffsetRight = 620,
+            OffsetLeft = 20, OffsetTop = -380, OffsetBottom = -20, OffsetRight = 620,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         hud.AddChild(help);
@@ -724,7 +826,9 @@ public partial class MovementTestLevel : Node3D
                      (GameActions.Crouch, "Crouch  (while sprinting: slide)"),
                      (GameActions.Aim, "Aim"),
                      (GameActions.SwapShoulder, "Swap shoulder"),
-                     (GameActions.Fire, "Debug pistol (semi-auto, shoots along the aim laser)"),
+                     (GameActions.Fire, "Fire (rifle: full auto, pistol: semi-auto)"),
+                     (GameActions.Reload, "Reload"),
+                     (GameActions.NextWeapon, "Switch weapon (rifle / pistol)"),
                      (GameActions.Interact, "Hold next to a downed character: stabilise"),
                      (GameActions.DebugMenu, "Debug menu"),
                  })
