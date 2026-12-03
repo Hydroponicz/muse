@@ -53,6 +53,11 @@ conflict, pick the more fun one, then the more consistent and polished one.
 - **Weapon obstruction.** When the barrel would poke into a wall, the character
   pulls the weapon in and up (high ready) and can't fire until there's room.
   **Approved**
+- **Modular weapons.** Weapons are made bare (no optic, light, laser, suppressor,
+  foregrip); every attachment is a separate model mounted on the weapon's mount
+  points (rails, muzzle). Attachments are gear: customisable per soldier, tracked by
+  logistics, and can change handling (e.g. optics change aim zoom, suppressors change
+  noise). Magazines are separate models (reloads). **Approved**
 - **Snap-to-cover like GTA.** Movement and shooting outside of cover must
   stay fluid. **Approved**
 - **Universal death rules.** The same rules apply to every character in

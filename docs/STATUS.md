@@ -27,6 +27,8 @@ _Last updated: 2026-12-03_
 - Skill tree (bullet time, shoot-dive...); Leader can deploy; permadeath incl. Leader-death game over.
 - Region kits (Western USA, Europe, Africa or South America first) with layout style, local
   feel, landmarks with placement rules; intel/recon phase ideas 1–4 approved as a starting point.
+- Modular weapons: generate weapons bare; optics/lights/suppressors/grips/magazines are separate
+  attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
 
 ## 1.5 Health & damage: built so far
