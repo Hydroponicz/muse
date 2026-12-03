@@ -26,6 +26,8 @@ Read this first, then `docs/STATUS.md` (where we are), `docs/GDD.md` (approved d
 - **Debug commands** for the feature (debug menu + console; controller AND keyboard usable).
 - Works on **keyboard & mouse and gamepad** with correct button prompts (DualSense is the
   director's main controller).
+- **Whenever an input/action is added or changed, update the on-screen button prompts too**
+  (the bottom-left prompt list in the test level now; the game HUD later).
 - Playtest checklist in `docs/playtests/` **and as a GitHub issue with clickable boxes**.
   Wait for the director's playtest before moving on. When closing a playtest issue, copy
   unchecked items into the **"Polish backlog & open concerns"** issue (#3).

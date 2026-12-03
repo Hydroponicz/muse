@@ -25,6 +25,7 @@ No feature branches. After a merge to `main`, work continues on `preview`.
   register them with `DebugCommands.Registry.Register(DebugCommand.Toggle/Slider/Action(...))`
   in `_Ready` and dispose the handle in `_ExitTree`. They appear in the debug menu and console automatically.
 - Works with keyboard & mouse and with a gamepad, with correct button prompts.
+- Any new or changed input also updates the on-screen button prompts.
 - Design doc updated if the feature changed the design.
 - For every major addition that needs playtesting: a checklist in `docs/playtests/`
   (and a GitHub issue with clickable boxes) for the director to verify in Godot
