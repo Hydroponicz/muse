@@ -6,6 +6,8 @@ meshy.ai ──GLB──▶ assets/raw/ ──tools/blender/process.sh──▶ 
 ```
 
 ## 1. Generate (director)
+Prompts: follow **`docs/PROMPTS.md`** (standing rules for characters, weapons, attachments, animations).
+
 - Characters: front-view T-pose, fitted clothing, **no gear** (gear is separate
   models attached in-game), empty open hands. See prompt notes in chat / below.
 - Gear and props: one object per generation, "standalone object, no person".

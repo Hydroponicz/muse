@@ -58,3 +58,5 @@ Read this first, then `docs/STATUS.md` (where we are), `docs/GDD.md` (approved d
 - Camera must never clip walls: director prefers slight jitter over any clipping.
 - Placeholder art comes from meshy.ai; **check meshy presets before generating** (presets beat
   generated clips every time so far). Mixamo-named rigs import directly (auto-rename).
+- **Writing prompts for the director (meshy / image prompts): follow `docs/PROMPTS.md`**, and add
+  any new lesson to it (e.g. weapons are generated bare, attachments separate).
