@@ -124,3 +124,68 @@ public class HealthModelTests
         Assert.Equal(new[] { VitalState.Downed, VitalState.Dead }, states);
     }
 }
+
+public class AnatomyTests
+{
+    private static Damage Shot(HitZone zone, params Organ[] organs) => new(zone, DamageType.Bullet, 20f, organs);
+
+    [Theory]
+    [InlineData(Organ.Brain)]
+    [InlineData(Organ.UpperSpine)]
+    [InlineData(Organ.Heart)]
+    public void VitalOrgansKillInstantly(Organ organ)
+    {
+        var h = new HealthModel();
+        h.Apply(Shot(HitZone.Chest, organ));
+        Assert.True(h.IsDead);
+    }
+
+    [Fact]
+    public void HeadShotMissingTheBrainIsNotInstant()
+    {
+        var h = new HealthModel();
+        h.Apply(Shot(HitZone.Head)); // grazed the skull, no organ
+        Assert.True(h.IsAlive);
+    }
+
+    [Fact]
+    public void LungShotBleedsThenGoesDown()
+    {
+        var h = new HealthModel();
+        h.Apply(Shot(HitZone.Chest, Organ.LungLeft));
+        Assert.True(h.IsAlive);
+        Assert.True(h.BleedPerSecond > 3f);
+        for (var i = 0; i < 40; i++) h.Tick(1f);
+        Assert.Equal(VitalState.Downed, h.State);
+    }
+
+    [Fact]
+    public void ArteryBleedsFasterThanFlesh()
+    {
+        var artery = new HealthModel();
+        artery.Apply(Shot(HitZone.LeftLeg, Organ.FemoralLeft));
+        var flesh = new HealthModel();
+        flesh.Apply(Shot(HitZone.LeftLeg));
+        for (var i = 0; i < 10; i++) { artery.Tick(1f); flesh.Tick(1f); }
+        Assert.True(artery.Health < flesh.Health - 50f);
+    }
+
+    [Fact]
+    public void LowerSpineCollapsesWithoutKilling()
+    {
+        var h = new HealthModel();
+        h.Apply(Shot(HitZone.Abdomen, Organ.LowerSpine));
+        Assert.Equal(VitalState.Downed, h.State);
+        Assert.Equal("spine injury", h.DownCause);
+    }
+
+    [Fact]
+    public void StabilisingStopsBleeding()
+    {
+        var h = new HealthModel();
+        h.Apply(Shot(HitZone.Chest, Organ.Liver));
+        h.GoDown();
+        h.Stabilise(h.Settings.StabiliseSeconds);
+        Assert.Equal(0f, h.BleedPerSecond);
+    }
+}

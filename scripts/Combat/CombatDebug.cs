@@ -102,9 +102,12 @@ public partial class CombatDebug : Node
             LastHit = hit.Count > 0 ? "wall" : "miss";
             return null;
         }
-        var zone = box.Rig.ResolveZone(box, from, dir);
-        box.Health.TakeDamage(new Damage(zone, DamageType.Bullet, ShotDamage));
-        LastHit = $"{box.Health.DisplayName} {zone} → {box.Health.Model.State}";
+        var zone = box.Zone;
+        var organs = box.Rig.OrgansHit((Vector3)hit["position"], dir);
+        box.Health.TakeDamage(new Damage(zone, DamageType.Bullet, ShotDamage, organs));
+        var m = box.Health.Model;
+        LastHit = $"{box.Health.DisplayName} {zone}" + (organs.Count > 0 ? $" ({string.Join(", ", organs.Select(Anatomy.Name))})" : " (flesh)") +
+                  $" → {m.State}" + (m.BleedPerSecond > 0 && !m.IsDead ? $", bleeding {m.BleedPerSecond:0.#}/s" : "");
         DebugMenu.Instance?.Log($"Hit {LastHit}");
         return zone;
     }

@@ -65,6 +65,13 @@ conflict, pick the more fun one, then the more consistent and polished one.
   Survival comes down to how well the player scouted and planned the
   contract and how well they execute and keep control under stress,
   especially when the plan falls apart. **Approved**
+- **Anatomical wounds (organ model).** Bodies contain invisible organ and vessel
+  volumes attached to the skeleton (brain, upper/lower spine, heart, lungs, liver,
+  kidneys, neck arteries, femoral arteries). A shot's path decides what it hit and
+  so its effect: brain / upper spine / heart = instant death; lungs, liver, kidneys,
+  arteries = fast bleeding; lower spine = collapse; muscle/bone only = slow bleeding.
+  Stabilising stops the bleeding. Clear hit feedback so outcomes feel fair.
+  Plate carriers will cover vital organs (gear). **Approved**
 - **Movement:** fluid on-foot movement including **sliding out of a
   sprint**. **Approved**
 

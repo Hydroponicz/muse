@@ -15,7 +15,9 @@ public enum VitalState
     Dead,
 }
 
-public sealed record Damage(HitZone Zone, DamageType Type, float Amount);
+/// <param name="Organs">Organs/vessels the shot passed through (empty = flesh/bone only).
+/// Null = no anatomical info (zone rules only).</param>
+public sealed record Damage(HitZone Zone, DamageType Type, float Amount, IReadOnlyList<Organ>? Organs = null);
 
 public sealed class HealthSettings
 {
@@ -63,6 +65,13 @@ public sealed class HealthModel
     /// <summary>Debug: ignore all damage.</summary>
     public bool Invulnerable { get; set; }
     public string? CauseOfDeath { get; private set; }
+    /// <summary>Current blood loss in health per second (0 when not bleeding or stabilised).</summary>
+    public float BleedPerSecond { get; private set; }
+    /// <summary>Organs hit so far (for wound readouts).</summary>
+    public IReadOnlyList<Organ> Wounds => _wounds;
+    private readonly List<Organ> _wounds = new();
+    /// <summary>Why the character went down (e.g. "lower spine"), if not blood loss.</summary>
+    public string? DownCause { get; private set; }
 
     public bool IsAlive => State == VitalState.Alive;
     public bool IsDown => State is VitalState.Downed or VitalState.Stabilised;
@@ -75,12 +84,47 @@ public sealed class HealthModel
         if (IsDead || Invulnerable || damage.Amount <= 0)
             return;
 
-        var instant = (damage.Type == DamageType.Bullet && damage.Zone is HitZone.Head or HitZone.Heart)
-                      || (damage.Type == DamageType.Explosion && damage.Amount >= Settings.LethalExplosionDamage);
-        if (instant)
+        if (damage.Type == DamageType.Explosion && damage.Amount >= Settings.LethalExplosionDamage)
         {
-            Kill(damage.Type == DamageType.Explosion ? "explosion" : $"shot to the {damage.Zone.ToString().ToLowerInvariant()}");
+            Kill("explosion");
             return;
+        }
+        if (damage.Organs != null)
+        {
+            // Anatomical rules: what the shot actually passed through.
+            foreach (var organ in damage.Organs)
+                if (Anatomy.Effect(organ).Instant)
+                {
+                    Kill($"shot to the {Anatomy.Name(organ)}");
+                    return;
+                }
+        }
+        else if (damage.Type == DamageType.Bullet && damage.Zone is HitZone.Head or HitZone.Heart)
+        {
+            Kill($"shot to the {damage.Zone.ToString().ToLowerInvariant()}");
+            return;
+        }
+
+        if (damage.Organs != null && damage.Type == DamageType.Bullet)
+        {
+            var bleed = damage.Organs.Count == 0 ? Anatomy.FleshBleedPerSecond : 0f;
+            var collapse = false;
+            foreach (var organ in damage.Organs)
+            {
+                var e = Anatomy.Effect(organ);
+                bleed += e.BleedPerSecond;
+                collapse |= e.Collapse;
+                if (!_wounds.Contains(organ)) _wounds.Add(organ);
+            }
+            if (State != VitalState.Stabilised || bleed > 0)
+                BleedPerSecond += bleed;
+            if (collapse && IsAlive)
+            {
+                Health = Math.Max(0f, Health - damage.Amount * Settings.ZoneMultiplier(damage.Zone));
+                DownCause = "spine injury";
+                GoDown(keepHealth: true);
+                return;
+            }
         }
 
         if (IsDown)
@@ -102,9 +146,17 @@ public sealed class HealthModel
     /// <summary>Advance time: bleeding out while downed.</summary>
     public void Tick(float dt)
     {
+        if (State == VitalState.Alive && BleedPerSecond > 0f)
+        {
+            Health = Math.Max(0f, Health - BleedPerSecond * dt);
+            if (Health <= 0f)
+                GoDown();
+            return;
+        }
         if (State != VitalState.Downed)
             return;
-        BleedOutRemaining -= dt;
+        // Heavy bleeding shortens the time left (1x at no bleed, faster with severe wounds).
+        BleedOutRemaining -= dt * (1f + BleedPerSecond / 10f);
         if (BleedOutRemaining <= 0f)
         {
             BleedOutRemaining = 0f;
@@ -120,6 +172,7 @@ public sealed class HealthModel
         StabiliseProgress += dt;
         if (StabiliseProgress < Settings.StabiliseSeconds)
             return false;
+        BleedPerSecond = 0f; // treatment stops the bleeding
         SetState(VitalState.Stabilised);
         return true;
     }
@@ -131,11 +184,13 @@ public sealed class HealthModel
             StabiliseProgress = 0f;
     }
 
-    public void GoDown()
+    public void GoDown() => GoDown(false);
+
+    public void GoDown(bool keepHealth)
     {
         if (IsDead || IsDown)
             return;
-        Health = 0f;
+        if (!keepHealth) Health = 0f;
         BleedOutRemaining = Settings.BleedOutSeconds;
         StabiliseProgress = 0f;
         SetState(VitalState.Downed);
@@ -154,6 +209,9 @@ public sealed class HealthModel
     public void Reset()
     {
         Health = Settings.MaxHealth;
+        BleedPerSecond = 0f;
+        _wounds.Clear();
+        DownCause = null;
         BleedOutRemaining = 0f;
         StabiliseProgress = 0f;
         CauseOfDeath = null;

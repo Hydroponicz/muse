@@ -14,3 +14,11 @@ real weapons come in 1.6). Debug → Combat / Player for the tools below.
 - [ ] Explosion at crosshair: close dummies die, farther ones get hurt, far ones are fine.
 - [ ] Debug → Player → Down / Kill / Revive / God mode work; you can't move while downed or dead.
 - [ ] Shots stop at walls and cover (no shooting through the cover blocks).
+
+## Organ model
+- [ ] Show hitboxes also shows small red organ shapes inside the bodies (brain, heart, lungs, liver, kidneys, spine, neck and leg arteries).
+- [ ] The "Last hit" readout (bottom right) names the organs a shot passed through.
+- [ ] Lung / liver / artery hits: the dummy stays up but its label shows bleeding, and it goes down after a while (arteries fastest).
+- [ ] A shot through the lower back (lower spine) drops the dummy (DOWNED, spine injury) without killing it.
+- [ ] Grazing the side of the head can miss the brain and not kill.
+- [ ] Stabilising a downed dummy stops the bleeding.

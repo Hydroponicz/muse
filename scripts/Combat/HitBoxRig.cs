@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using Muse.Core.Combat;
@@ -26,13 +27,34 @@ public partial class HitBoxRig : Node3D
     public bool ShowBoxes { get; set; }
 
     private readonly List<HitBox> _boxes = new();
+    private readonly List<(Organ Organ, Node3D Node, float Radius)> _organs = new();
     private Node3D? _heart;
-    private const float HeartRadius = 0.07f;
+    /// <summary>How far past the entry point a bullet is traced through the body (m).</summary>
+    public float PenetrationDepth { get; set; } = 0.45f;
 
     public override void _Ready() => Callable.From(Build).CallDeferred();
 
     public IReadOnlyList<HitBox> Boxes => _boxes;
     public Vector3 HeartPosition => _heart?.GlobalPosition ?? GlobalPosition;
+    public Vector3 OrganPosition(Organ organ) => _organs.First(o => o.Organ == organ).Node.GlobalPosition;
+
+    /// <summary>Organs/vessels a bullet passes through, entering at <paramref name="entry"/> along
+    /// <paramref name="direction"/> (traced <see cref="PenetrationDepth"/> metres into the body).</summary>
+    public List<Organ> OrgansHit(Vector3 entry, Vector3 direction)
+    {
+        var start = entry - direction * 0.05f; // tolerate entry points just inside the surface
+        var end = entry + direction * PenetrationDepth;
+        var hit = new List<Organ>();
+        foreach (var (organ, node, radius) in _organs)
+        {
+            if (hit.Contains(organ)) continue;
+            var c = node.GlobalPosition;
+            var t = Mathf.Clamp((c - start).Dot(end - start) / (end - start).LengthSquared(), 0f, 1f);
+            if ((start + (end - start) * t).DistanceTo(c) <= radius)
+                hit.Add(organ);
+        }
+        return hit;
+    }
     public bool Built => _heart != null;
 
     public void SetVisible(bool visible)
@@ -41,21 +63,11 @@ public partial class HitBoxRig : Node3D
         foreach (var b in _boxes)
             foreach (var c in b.GetChildren())
                 if (c is MeshInstance3D m) m.Visible = visible;
-        if (_heart?.GetChildOrNull<MeshInstance3D>(0) is { } hm) hm.Visible = visible;
+        foreach (var (_, node, _) in _organs)
+            if (node.GetChildOrNull<MeshInstance3D>(0) is { } m) m.Visible = visible;
     }
 
-    /// <summary>The zone a shot hits: the heart if the ray passes through it, else the box's zone.</summary>
-    public HitZone ResolveZone(HitBox box, Vector3 from, Vector3 direction)
-    {
-        if (box.Zone is HitZone.Chest && _heart != null)
-        {
-            var c = _heart.GlobalPosition;
-            var t = (c - from).Dot(direction);
-            if (t > 0 && (from + direction * t).DistanceTo(c) <= HeartRadius)
-                return HitZone.Heart;
-        }
-        return box.Zone;
-    }
+
 
     private void Build()
     {
@@ -73,21 +85,50 @@ public partial class HitBoxRig : Node3D
             Capsule(leg, $"{side}UpLeg", at($"{side}UpLeg"), at($"{side}Leg"), 0.08f);
             Capsule(leg, $"{side}Leg", at($"{side}Leg"), at($"{side}Foot"), 0.065f);
         }
-        // Heart: inside the chest, a little to the character's left and toward the front.
-        // (The glTF model root is turned 180 deg inside CharacterModel, so its +Z is the character's forward.)
-        var chestMid = (at("Spine01") + at("Spine")) * 0.5f;
-        var forward = Skeleton.GetParent<Node3D>().GetParent<Node3D>().GlobalBasis.Z.Normalized();
-        var left = Vector3.Up.Cross(forward).Normalized();
-        _heart = new Node3D { Name = "Heart" };
-        Attach("Spine").AddChild(_heart);
-        _heart.Transform = Local("Spine", new Transform3D(Basis.Identity, chestMid + left * 0.04f + forward * 0.06f));
-        var hm = new MeshInstance3D { Mesh = new SphereMesh { Radius = HeartRadius, Height = HeartRadius * 2 }, Visible = ShowBoxes, MaterialOverride = Debug(new Color(1, 0, 0.3f, 0.7f)) };
-        _heart.AddChild(hm);
+        // Organs and vessels, laid out from the rest pose (character's forward/left/up).
+        // (The glTF model root is turned 180 deg inside CharacterModel, so its +Z is forward.)
+        var fwd = Skeleton.GetParent<Node3D>().GetParent<Node3D>().GlobalBasis.Z.Normalized();
+        var left = Vector3.Up.Cross(fwd).Normalized();
+        var chest = (at("Spine01") + at("Spine")) * 0.5f;
+        var neckMid = (at("neck") + at("Head")) * 0.5f;
+        Organ_(Organ.Brain, "Head", (at("Head") + at("head_end")) * 0.5f + fwd * 0.01f, 0.075f);
+        _heart = Organ_(Organ.Heart, "Spine", chest + left * 0.035f + fwd * 0.05f, 0.055f);
+        Organ_(Organ.LungLeft, "Spine", chest + left * 0.09f + Vector3.Up * 0.03f, 0.075f);
+        Organ_(Organ.LungRight, "Spine", chest - left * 0.09f + Vector3.Up * 0.03f, 0.075f);
+        Organ_(Organ.Liver, "Spine01", at("Spine01").Lerp(at("Spine02"), 0.3f) - left * 0.07f + fwd * 0.03f, 0.07f);
+        Organ_(Organ.Kidney, "Spine02", at("Spine02") + left * 0.06f - fwd * 0.05f, 0.04f);
+        Organ_(Organ.Kidney, "Spine02", at("Spine02") - left * 0.06f - fwd * 0.05f, 0.04f);
+        Chain(Organ.UpperSpine, "Spine", at("Head") - fwd * 0.03f, at("Spine01") - fwd * 0.08f, 0.03f, 5);
+        Chain(Organ.LowerSpine, "Spine02", at("Spine01") - fwd * 0.08f, at("Hips") - fwd * 0.07f, 0.03f, 4);
+        foreach (var side in new[] { 1f, -1f })
+        {
+            Chain(Organ.NeckArtery, "neck", at("neck") + left * side * 0.035f + fwd * 0.02f, neckMid + left * side * 0.035f + fwd * 0.02f, 0.018f, 3);
+            var up = side > 0 ? "LeftUpLeg" : "RightUpLeg";
+            var kneeBone = side > 0 ? "LeftLeg" : "RightLeg";
+            var inward = -left * side * 0.03f;
+            Chain(side > 0 ? Organ.FemoralLeft : Organ.FemoralRight, up, at(up) + inward + fwd * 0.02f, at(up).Lerp(at(kneeBone), 0.45f) + inward + fwd * 0.02f, 0.022f, 4);
+        }
         SetVisible(ShowBoxes);
     }
 
     /// <summary>Bone positions in the REST pose (world space). Hitboxes are laid out on the rest
     /// pose and attached to their bones, so they follow any animation exactly.</summary>
+    private Node3D Organ_(Organ organ, string bone, Vector3 world, float radius)
+    {
+        var n = new Node3D { Name = $"{organ}" };
+        Attach(bone).AddChild(n);
+        n.Transform = Local(bone, new Transform3D(Basis.Identity, world));
+        n.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = radius, Height = radius * 2 }, Visible = ShowBoxes, MaterialOverride = Debug(new Color(0.9f, 0f, 0.25f, 0.8f)) });
+        _organs.Add((organ, n, radius));
+        return n;
+    }
+
+    private void Chain(Organ organ, string bone, Vector3 a, Vector3 b, float radius, int count)
+    {
+        for (var i = 0; i < count; i++)
+            Organ_(organ, bone, a.Lerp(b, count == 1 ? 0.5f : i / (float)(count - 1)), radius);
+    }
+
     private void Pose(out System.Func<string, Vector3> at)
     {
         at = bone => RestXf(bone).Origin;

@@ -35,6 +35,10 @@ _Last updated: 2026-12-03_
 - Firing range: 3 dummies (z = -22) with status labels; placeholder poses (crouch = downed, tipped over = dead) until animations/ragdolls.
 - Debug: test gun (Fire, from the chest; until weapons in 1.6), damage slider, show hitboxes, explosion at crosshair, reset/down dummies, bleed-out seconds, player god mode/hurt/down/kill/revive. Hold Interact near a downed character to stabilise.
 - Player: has health + hitboxes; can't move while downed/dead.
+- **Organ model (approved)**: `core/Muse.Core/Combat/Organs.cs` effects table (brain/upper spine/heart
+  instant; neck artery 12/s, femoral 8/s, liver 5/s, lung 3.5/s, kidney 3/s bleed; lower spine =
+  collapse; flesh 0.4/s). Organ spheres/chains on the skeleton (`HitBoxRig`), bullets traced 0.45 m
+  through the body. Stabilising stops bleeding. Plate carriers covering organs: later (gear).
 
 ## Original 1.5 plan
 - Hit zones per character (head, heart/chest, torso, limbs), explosions.

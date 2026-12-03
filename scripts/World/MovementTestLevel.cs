@@ -388,7 +388,13 @@ public partial class MovementTestLevel : Node3D
                     var d = Dummy(1);
                     var heart = d.HitBoxes.HeartPosition;
                     _combat.ShootRay(heart + d.GlobalBasis.Z * 4f, heart);
-                    Check(d.Health.Model.IsDead && (d.Health.Model.CauseOfDeath ?? "").Contains("heart"), $"heart shot kills instantly ({d.Health.Model.CauseOfDeath}; hit: {_combat.LastHit}; heart at {heart.Snapped(Vector3.One * 0.01f)})");
+                    Check(d.Health.Model.IsDead && (d.Health.Model.CauseOfDeath ?? "").Contains("heart"), $"heart shot kills instantly ({d.Health.Model.CauseOfDeath}; hit: {_combat.LastHit})");
+                    // Lung: survives the hit but bleeds.
+                    var a = Dummy(0);
+                    a.Reset();
+                    var lung = a.HitBoxes.OrganPosition(Muse.Core.Combat.Organ.LungRight);
+                    _combat.ShootRay(lung + a.GlobalBasis.Z * 4f, lung);
+                    Check(a.Health.Model.IsAlive && a.Health.Model.BleedPerSecond >= 3f, $"lung shot: alive but bleeding ({_combat.LastHit})");
                 }
                 foreach (var d in Dummies()) d.Reset();
                 Teleport(new Vector3(0, 0.05f, 4));

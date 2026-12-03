@@ -25,8 +25,8 @@ public partial class HealthComponent : Node
     /// <summary>Short status for labels: "Alive 75", "DOWNED 42s", "Stabilised", "DEAD (shot to the head)".</summary>
     public string StatusText => Model.State switch
     {
-        VitalState.Alive => $"{DisplayName}  {Model.Health:0}",
-        VitalState.Downed => $"{DisplayName}  DOWNED  {Model.BleedOutRemaining:0}s" +
+        VitalState.Alive => $"{DisplayName}  {Model.Health:0}" + (Model.BleedPerSecond > 0 ? $"  bleeding {Model.BleedPerSecond:0.#}/s" : ""),
+        VitalState.Downed => $"{DisplayName}  DOWNED{(Model.DownCause != null ? $" ({Model.DownCause})" : "")}  {Model.BleedOutRemaining:0}s" +
                              (Model.StabiliseProgress > 0 ? $"  treating {Model.StabiliseProgress / Model.Settings.StabiliseSeconds * 100:0}%" : ""),
         VitalState.Stabilised => $"{DisplayName}  STABILISED",
         _ => $"{DisplayName}  DEAD ({Model.CauseOfDeath})",
