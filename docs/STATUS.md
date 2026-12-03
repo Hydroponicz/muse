@@ -1,0 +1,48 @@
+# Project status (living document: update at the end of every task)
+
+_Last updated: 2026-12-03_
+
+## Where we are
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **next: 1.5 Health & damage.**
+`main` = v0.0.1-level build (commit 1266f97: input, debug menu, movement, camera).
+`preview` = everything since (soldier model + animations + foot IK etc.), signed off by the
+director in playtest #2 (closed); not yet merged to `main` (merge only when the director asks).
+
+## Done
+| Task | What exists |
+|---|---|
+| 1.0 Input | Device detection (PS/Xbox/Nintendo/Steam Deck/Steam Controller/generic), auto-switching code-drawn button prompts, rumble, input test scene |
+| 1.1 Debug | Controller-friendly debug menu (F1 / Create), console with history, hold-to-scroll, `--debug-cmd` startup option, level teleports |
+| 1.2 Movement | Analog walk→run curve, hold/click sprint, crouch toggle with headroom check, slide, stairs step-up, aiming speed caps (side 1.2 / back 1.1 m/s) |
+| 1.3 Camera | Over-the-shoulder, aim zoom, shoulder swap, swept collision + line-of-sight safety net (never clips walls) |
+| 1.4 Character | meshy soldier (cleaned in Blender pipeline), AnimationTree: speed-synced idle/walk/run/sprint, crouch idle/walk, slide, directional set while aiming (walk/backpedal/strafes + lower-body twist); procedural: head duck under low ceilings, foot grounding, stair leg IK, foot locking |
+| Pipeline | `tools/blender/`: model cleanup (spikes, fragments, face smoothing, normals), animation extraction (bone renaming, root-motion removal, loop repair, auto-trim, posture offsets, arm swing, foot-gap guard, fore/aft damping), mirroring, retiming, stride-speed measurement, contact-sheet renders |
+| Tests | xUnit (input, debug registry, movement) + headless gameplay self-test (movement, stairs, tunnel, camera vs walls, feet on ground, sprint contact, moonwalk check) in CI |
+
+## Approved design decisions to remember (details in GDD)
+- Universal death rules: head/heart/explosion = instant death; otherwise downed + bleed-out
+  until stabilised; no warning signs/telegraphs for lethal threats. Applies to every character.
+- Shots come from the **gun barrel**, not the camera; weapon pulls in (high ready) and can't
+  fire when the barrel is against a wall (task 1.6).
+- Snap-to-cover like GTA; Max Payne 3 gunplay feel; GTA IV-style physics hit reactions/ragdolls.
+- Skill tree (bullet time, shoot-dive...); Leader can deploy; permadeath incl. Leader-death game over.
+- Region kits (Western USA, Europe, Africa or South America first) with layout style, local
+  feel, landmarks with placement rules; intel/recon phase ideas 1–4 approved as a starting point.
+- Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
+
+## Next up: 1.5 Health & damage (plan, to confirm with the director)
+- Hit zones per character (head, heart/chest, torso, limbs), explosions.
+- Universal death rules + downed state with bleed-out timer and stabilising (by a teammate/player).
+- Animations needed (prompts already given to the director): downed (lying wounded), going down
+  (one-shot), stabilising a casualty, optional wounded crawl.
+- Debug: god mode, damage self/target, kill, down, stabilise, show hit zones.
+
+## Open questions for the director
+- Third launch region kit: Africa or South America?
+- Time period / setting; working title (codename "Muse"; ideas: Principal, Protective Detail,
+  Duty of Care, Contractor, Close Protection).
+- Whether downed characters can crawl.
+
+## Known issues / polish
+Tracked in GitHub issue **#3 "Polish backlog & open concerns"** (strafe quality, stair IK at
+speed, sprint contact, animation quality, items carried over from playtest #2).

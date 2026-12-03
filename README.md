@@ -43,7 +43,8 @@ Dev command-line options (after `--`): `--screenshot=out.png` saves a screenshot
 `--hold=move_forward,sprint`, `--press-at=60:crouch`, `--release-at=90:sprint` script inputs (screenshots of poses);
 `--prompt-family=PlayStation` starts the input test on that controller's prompts.
 
-See [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
+See [docs/STATUS.md](docs/STATUS.md) for where the project is right now, [CLAUDE.md](CLAUDE.md) for
+standing working rules, [docs/WORKFLOW.md](docs/WORKFLOW.md) for branching, [docs/GDD.md](docs/GDD.md)
 for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the production plan,
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is structured,
 [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for getting models into the game.
