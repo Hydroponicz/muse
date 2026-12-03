@@ -12,7 +12,13 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | crouch_idle | Soldier_Crouch_Idle | loop | | 0 |
 | crouch_walk | Soldier_Crouch_Walk | loop | | 1.51 m/s |
 | slide | Soldier_Slide | oneshot | | (timed to the gameplay slide) |
-| rifle_aim_turn_right | Soldier_Rifle_Aim | keep | | not used yet |
+| rifle_aim_turn_right | Soldier_Rifle_Aim | keep | | not used (a turn, not a steady aim) |
+| rifle_idle | Soldier_Rifle_Idle | loop | | 0 (low ready; hands placed on the weapon by hand IK) |
+| rifle_aim | Soldier_Rifle_Aim_002 | loop | | 0 (wide stance, head down: posture fixed later) |
+| rifle_high_ready | Soldier_Rifle_Highready_001 | loop | | 0 |
+| pistol_aim | Soldier_Pistol_Aim_001 | loop | | 0 (hands cross: hand IK onto the grip) |
+| pistol_reload | Soldier_Pistol_Reload_001 | oneshot | | flailing: not used, reload is procedural |
+| rifle_reload | Soldier_Rifle_Reload_001 | oneshot | | hands go to the head: not used, reload is procedural |
 
 | walk_back | Soldier_Walk_Backwards | loop | `--auto-trim --arm-swing 14 --bone-offset LeftForeArm:x:14 --bone-offset RightForeArm:x:14` (arms hung dead straight: leg-driven swing + slight elbow bend) | 0.77 m/s |
 | strafe_right | Soldier_Strafe_Right (2nd attempt) | loop | `--auto-trim --damp-fore-aft 0.75 --min-foot-gap 0.2 --bone-offset LeftArm:y:-12 --bone-offset RightArm:y:12`, then `retime_animation.py --strides 1 --stride-seconds 1.0 --align-foot LeftToeBase` (planted foot dragged fore/aft ±30 cm: "shimmy"; legs crossed; arms out) | 0.48 m/s sideways (placeholder) |

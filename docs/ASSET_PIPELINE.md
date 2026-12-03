@@ -72,6 +72,13 @@ below/above the floor; `tools/blender/ground_fix.py` shifts the hips so it rests
 Rules for generating animations: same rigged character, **in place** (no root
 motion) if offered, seamless loops, empty hands, GLB.
 
+## 3c. Weapons
+1. Render a measuring grid: `blender -b -P tools/blender/render_weapon_grid.py -- weapon.glb LENGTH_M grid.png`
+   (image centre = bounding-box centre; read cut boxes and attachment points off the grid).
+2. `blender -b -P tools/blender/prepare_weapon.py -- --input raw.glb --output assets/weapons/NAME.glb --length L
+   --cut Magazine:... --marker Muzzle:... --origin GripR` (see `assets/weapons/RECIPE.md`).
+3. Headless Blender needs EGL for renders: `apt-get install -y libegl1 libgl1` if renders abort.
+
 ## 4. Import in Godot
 Cleaned GLBs in `assets/` import automatically. Character setup (skeleton
 retarget to Godot's humanoid profile, collision, ragdoll bones) is done per
