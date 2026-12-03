@@ -3,7 +3,7 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.5 done and playtested. **1.6 Weapons built, waiting for the director's playtest** (`docs/playtests/M1-weapons.md`).
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **Next: 1.6b Prone.**
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
 `preview` = task 1.6 weapons (merge to `main` only when the director asks).
 
@@ -31,7 +31,7 @@ _Last updated: 2026-12-03_
   attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
 
-## 1.6 Weapons: built
+## 1.6 Weapons: done (playtested)
 - Rules: `core/Muse.Core/Combat/Weapons.cs` (WeaponDefinition data, WeaponState: fire modes, rate of fire,
   ammo, reload with magazine seated at 70%, chambered round, spread/bloom; RecoilModel), unit tested.
 - Assets: `assets/weapons/rifle.glb` + `pistol.glb` (real size, magazine and red dot as separate parts,

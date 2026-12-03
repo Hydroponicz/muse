@@ -22,7 +22,7 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
   Director supplies a meshy.ai or CC0 character.
 - 1.5 Health & damage: universal death rules (head/heart/explosion = instant death,
   otherwise downed + bleed-out), hit zones, explosions.
-- 🔶 1.6 Weapons v1 (built, in playtest): hitscan rifle + pistol, recoil, reload, ammo, data-driven stats,
+- ✅ 1.6 Weapons v1: hitscan rifle + pistol, recoil, reload, ammo, data-driven stats,
   rumble feedback. Max Payne 3–style weight as the target.
   - Shots trace from the **muzzle** to the crosshair's target point (no shooting
     around corners / through walls the gun can't clear); crosshair marks a blocked shot.
