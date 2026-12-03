@@ -3,9 +3,9 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **1.5 Health & damage in progress** (rules, hitboxes, dummies, stabilising built; downed/going-down/stabilising animations in (crawl pending a better clip); playtest issue #4).
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.4 done and playtested; **1.5 Health & damage done** (playtest #4 closed; crawl parked). **Next: 1.6 Weapons** (to confirm with the director).
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
-`preview` = 1.5 work in progress.
+`preview` = task 1.5 (not yet merged to `main`; merge only when the director asks).
 
 ## Done
 | Task | What exists |
