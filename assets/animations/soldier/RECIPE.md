@@ -15,8 +15,8 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | rifle_aim_turn_right | Soldier_Rifle_Aim | keep | | not used yet |
 
 | walk_back | Soldier_Walk_Backwards | loop | `--auto-trim --arm-swing 14 --bone-offset LeftForeArm:x:14 --bone-offset RightForeArm:x:14` (arms hung dead straight: leg-driven swing + slight elbow bend) | 0.77 m/s |
-| strafe_left | Soldier_Strafe_Left | loop | `--auto-trim --min-foot-gap 0.2 --bone-offset LeftArm:y:-20 --bone-offset RightArm:y:20` (crossing steps: legs spread only on frames where the feet get closer than 20 cm; arms held out from the body) | 0.60 m/s (stripped travel) |
-| strafe_right | mirrored strafe_left | loop | `tools/blender/mirror_animation.py` | 0.60 m/s |
+| strafe_right | Soldier_Strafe_Right (2nd attempt) | loop | `--auto-trim --damp-fore-aft 0.75 --min-foot-gap 0.2 --bone-offset LeftArm:y:-12 --bone-offset RightArm:y:12`, then `retime_animation.py --strides 1 --stride-seconds 1.0 --align-foot LeftToeBase` (planted foot dragged fore/aft ±30 cm: "shimmy"; legs crossed; arms out) | 0.48 m/s sideways (placeholder) |
+| strafe_left | mirrored strafe_right | loop | `mirror_animation.py`, then the same retime | 0.48 m/s sideways (placeholder) |
 
 Native speed = the travel the tool removed (`root_speed_mps`), or for in-place clips the
 planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes into
@@ -28,9 +28,10 @@ matching the file name, or `--action NAME`, and writes only that one.
 
 ## Directional movement while aiming
 Sideways and diagonal movement use the **walk / backpedal clips with the legs turned**
-toward the movement (`scripts/Characters/LowerBodyTwistModifier.cs`, up to 75 deg, spine
-counter-turns so the chest keeps facing the aim). The meshy strafes are kept but unused:
-they barely move the feet sideways, so any strafe speed looked like a moonwalk.
+part of the way toward the movement (`scripts/Characters/LowerBodyTwistModifier.cs`,
+60% of the movement angle, spine counter-turns so the chest keeps facing the aim), blended
+with the placeholder strafes. Strafes still slide (~0.7-0.9 m/s at 1.2 m/s): a proper strafe
+(mocap or the rifle set in task 1.6) is on the polish backlog.
 walk, walk_back and the strafes were retimed with `tools/blender/retime_animation.py` to
 a 1.0 s stride starting on a left-foot plant (walk_back: 2 strides, now 1.11 m/s;
 strafes now 1.17 m/s), so they can be blended in step.

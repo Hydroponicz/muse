@@ -58,6 +58,11 @@ public partial class CharacterModel : Node3D
     /// <summary>How much of the movement angle the legs turn (1 = point straight along the
     /// movement; lower keeps the pelvis closer to the torso).</summary>
     public float TwistStrength { get; set; } = 0.6f;
+
+    /// <summary>With strafe clips: largest leg turn on diagonals (degrees); none when moving
+    /// straight sideways (the strafe clip covers that) or straight forward/back.</summary>
+    public float DiagonalTwist { get; set; } = 20f;
+    private bool _hasStrafes;
     public IReadOnlyCollection<string> LoadedClips => _loaded;
 
     /// <summary>Speeds where each standing locomotion clip sits in the blend (0 = idle).</summary>
@@ -157,6 +162,8 @@ public partial class CharacterModel : Node3D
         if (speed > 0.2f)
         {
             var angle = Mathf.RadToDeg(Mathf.Atan2(-v.X, v.Y)); // + = moving toward the character's left
+            // Legs turn part of the way toward the movement (forward walk or backpedal,
+            // whichever is closer); with strafe clips the rest is covered by blending them in.
             var legs = Mathf.Abs(angle) <= 95f ? angle : angle - 180f * Mathf.Sign(angle); // backpedal for rear half
             twist = Mathf.Clamp(legs * TwistStrength, -MaxTwist, MaxTwist);
         }
@@ -166,8 +173,16 @@ public partial class CharacterModel : Node3D
         var rad = Mathf.DegToRad(twist);
         v = new Vector2(v.X * Mathf.Cos(rad) + v.Y * Mathf.Sin(rad), -v.X * Mathf.Sin(rad) + v.Y * Mathf.Cos(rad));
         // Blend position: direction at the clips' gameplay pace (clamped to the edge of the space).
-        var pos = Mathf.Clamp(v.Y / DirectionalSpeed, -1f, 1f);
-        Tree.Set("parameters/dir_blend/blend_position", pos);
+        if (_hasStrafes)
+        {
+            var p2 = v / DirectionalSpeed;
+            if (p2.Length() > 1f) p2 = p2.Normalized();
+            Tree.Set("parameters/dir_blend/blend_position", p2);
+        }
+        else
+        {
+            Tree.Set("parameters/dir_blend/blend_position", Mathf.Clamp(v.Y / DirectionalSpeed, -1f, 1f));
+        }
         // Playback rate from the authored pace of the clips in this direction.
         if (speed > 0.05f)
         {
@@ -175,8 +190,8 @@ public partial class CharacterModel : Node3D
             var fwd = Mathf.Max(0f, dir.Y);
             var back = Mathf.Max(0f, -dir.Y);
             var side = Mathf.Abs(dir.X);
-            // Legs are turned toward the motion, so only forward/backpedal paces matter now.
-            var native = (fwd * Native(SoldierClips.Walk) + back * Native(SoldierClips.WalkBack) + side * Native(SoldierClips.Walk)) / (fwd + back + side);
+            var sideNative = _hasStrafes ? Native(SoldierClips.StrafeLeft) : Native(SoldierClips.Walk);
+            var native = (fwd * Native(SoldierClips.Walk) + back * Native(SoldierClips.WalkBack) + side * sideNative) / (fwd + back + side);
             Tree.Set("parameters/dir_rate/scale", Mathf.Clamp(speed / Mathf.Max(native, 0.1f), 0.4f, 2.4f));
         }
         else
@@ -258,15 +273,29 @@ public partial class CharacterModel : Node3D
             _hasDirectional = true;
             // Sync: these clips share stride timing (1 s strides, same starting foot), so keeping
             // them in lockstep makes diagonal blends plant matching feet together.
-            // 1D along the (turned) legs' forward axis: -1 backpedal, 0 idle, +1 walk.
-            // (A 2D space with only these collinear points can't triangulate and outputs nothing.)
-            var dir = new AnimationNodeBlendSpace1D { Sync = true, MinSpace = -1f, MaxSpace = 1f };
-            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.WalkBack) }, -1f, -1, "back");
-            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Idle) }, 0f, -1, "idle");
-            dir.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Walk) }, 1f, -1, "forward");
-            // Sideways movement is covered by turning the legs (LowerBodyTwistModifier) and using
-            // the walk/backpedal: the meshy strafes barely move the feet sideways (moonwalk).
-            // Kept loaded for later use.
+            AnimationRootNode dir;
+            _hasStrafes = _loaded.Contains(SoldierClips.StrafeLeft) && _loaded.Contains(SoldierClips.StrafeRight);
+            if (_hasStrafes)
+            {
+                // 2D: walk / backpedal / strafes around idle (all 1 s strides, same starting foot).
+                var space = new AnimationNodeBlendSpace2D { Sync = true };
+                space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Idle) }, Vector2.Zero, -1, "idle");
+                space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Walk) }, new Vector2(0, 1), -1, "forward");
+                space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.WalkBack) }, new Vector2(0, -1), -1, "back");
+                space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.StrafeLeft) }, new Vector2(-1, 0), -1, "left");
+                space.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.StrafeRight) }, new Vector2(1, 0), -1, "right");
+                dir = space;
+            }
+            else
+            {
+                // 1D along the (turned) legs' forward axis. (A 2D space with only these
+                // collinear points can't triangulate and outputs nothing.)
+                var line = new AnimationNodeBlendSpace1D { Sync = true, MinSpace = -1f, MaxSpace = 1f };
+                line.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.WalkBack) }, -1f, -1, "back");
+                line.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Idle) }, 0f, -1, "idle");
+                line.AddBlendPoint(new AnimationNodeAnimation { Animation = Clip(SoldierClips.Walk) }, 1f, -1, "forward");
+                dir = line;
+            }
             root.AddNode("dir_blend", dir);
             root.AddNode("dir_rate", new AnimationNodeTimeScale());
             root.ConnectNode("dir_rate", 0, "dir_blend");

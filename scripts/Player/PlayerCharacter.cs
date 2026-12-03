@@ -391,6 +391,7 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Animation", "Grounding window", () => _model.Grounding?.Window ?? 0f, v => { if (_model.Grounding != null) _model.Grounding.Window = v; }, 0.05f, 1.5f, 0.05f, "Seconds of history used to find foot contact (about one run cycle)"));
         Add(DebugCommand.Slider("Animation", "Max leg twist", () => _model.MaxTwist, v => _model.MaxTwist = v, 0f, 90f, 5f, "How far the legs turn toward sideways movement while aiming (0 = off)"));
         Add(DebugCommand.Slider("Animation", "Leg twist strength", () => _model.TwistStrength, v => _model.TwistStrength = v, 0f, 1f, 0.05f, "Share of the movement angle the legs turn toward (lower = pelvis stays closer to the chest)"));
+        Add(DebugCommand.Slider("Animation", "Diagonal leg twist", () => _model.DiagonalTwist, v => _model.DiagonalTwist = v, 0f, 60f, 1f, "With strafe clips: leg turn on diagonals while aiming (degrees)"));
         Add(DebugCommand.Action("Animation", "List loaded clips", () => DebugMenu.Instance?.Log("Clips: " + string.Join(", ", _model.LoadedClips))));
         Add(DebugCommand.Toggle("Player", "Show aim laser", () => ShowAimLaser, v => ShowAimLaser = v, "Line from the chest to where a shot would land: purple = reaches the crosshair, red = blocked on the way"));
         Add(DebugCommand.Slider("Movement", "Step height", () => StepHeight, v => StepHeight = v, 0f, 0.6f, 0.05f, "Tallest step climbed automatically"));

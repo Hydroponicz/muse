@@ -42,6 +42,9 @@ p.add_argument("--arm-swing", type=float, default=0.0,
 p.add_argument("--min-foot-gap", type=float, default=0.0,
                help="metres: on frames where the feet come closer than this sideways (crossing steps), "
                     "angle both legs outward just enough to keep them apart; other frames untouched")
+p.add_argument("--damp-fore-aft", type=float, default=0.0,
+               help="0..1: remove this share of the feet's forward/backward swing (thigh pitch per frame), "
+                    "for strafes that drag the planted foot fore/aft instead of stepping sideways")
 p.add_argument("--auto-trim", action="store_true",
                help="loop mode: cut the clip at the frame whose pose best matches the first frame "
                     "(for clips that run past a whole number of strides)")
@@ -210,6 +213,38 @@ for spec in args.bone_offset:
             fc.keyframe_points.insert(f, q2[i], options={"FAST"})
     for fc in curves:
         fc.update()
+
+# Fore/aft damping: pull each foot toward its average fore/aft position by swinging the thigh.
+if args.damp_fore_aft > 0:
+    import math as _m
+    from mathutils import Quaternion as _Q, Vector as _V
+    scene = bpy.context.scene
+    frames = sorted({k.co[0] for fc in action.fcurves for k in fc.keyframe_points})
+    for side in ("Left", "Right"):
+        offs, lens = [], []
+        for f in frames:
+            scene.frame_set(int(f), subframe=f - int(f))
+            hip = arm.matrix_world @ arm.pose.bones[f"{side}UpLeg"].head
+            toe = arm.matrix_world @ arm.pose.bones[f"{side}Foot"].head
+            offs.append(toe.y - hip.y)            # + = foot behind the hip (front is -Y)
+            lens.append(max((toe - hip).length, 0.3))
+        mean = sum(offs) / len(offs)
+        bone_name = f"{side}UpLeg"
+        bone = arm.data.bones[bone_name]
+        axis_local = (bone.matrix_local.to_3x3().inverted() @ _V((-1, 0, 0))).normalized()  # + swings a hanging bone forward
+        path = f'pose.bones["{bone_name}"].rotation_quaternion'
+        curves = sorted((fc for fc in action.fcurves if fc.data_path == path), key=lambda fc: fc.array_index)
+        rotations = [_Q([fc.evaluate(f) for fc in curves]) for f in frames]
+        for fc in curves:
+            fc.keyframe_points.clear()
+        for f, q, o, L in zip(frames, rotations, offs, lens):
+            angle = _m.degrees(_m.atan2((o - mean) * args.damp_fore_aft, L))  # foot behind -> swing forward
+            q2 = _Q(axis_local, _m.radians(angle)) @ q
+            for i, fc in enumerate(curves):
+                fc.keyframe_points.insert(f, q2[i], options={"FAST"})
+        for fc in curves:
+            fc.update()
+    print(f"FORE_AFT_DAMPED {args.damp_fore_aft}")
 
 # Foot-gap guard: stop crossing steps by spreading the legs only on frames that need it.
 if args.min_foot_gap > 0:

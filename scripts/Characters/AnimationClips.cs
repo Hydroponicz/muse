@@ -44,7 +44,8 @@ public static class SoldierClips
         // Retimed so every directional clip has a 1.0 s stride starting on a left-foot plant
         // (tools/blender/retime_animation.py), so they can be blended in step.
         new(WalkBack, Dir + "walk_back.glb", Loop: true, NativeSpeed: 1.11f),
-        new(StrafeLeft, Dir + "strafe_left.glb", Loop: true, NativeSpeed: 1.17f),
-        new(StrafeRight, Dir + "strafe_right.glb", Loop: true, NativeSpeed: 1.17f),
+        // Strafes: sideways component only (the clip also swings the feet fore/aft).
+        new(StrafeLeft, Dir + "strafe_left.glb", Loop: true, NativeSpeed: 0.48f),
+        new(StrafeRight, Dir + "strafe_right.glb", Loop: true, NativeSpeed: 0.48f),
     };
 }
