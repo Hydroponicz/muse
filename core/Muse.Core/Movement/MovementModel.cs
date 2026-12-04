@@ -76,6 +76,15 @@ public sealed class MovementModel
     };
     public bool IsProneOrTransition => Stance is Stance.GoingProne or Stance.Prone or Stance.GettingUp;
 
+    /// <summary>Stumbling after a leg hit: slower, can't sprint.</summary>
+    public float StumbleRemaining { get; private set; }
+    /// <summary>Speed multiplier while stumbling.</summary>
+    public float StumbleSpeedFactor { get; set; } = 0.45f;
+    public bool IsStumbling => StumbleRemaining > 0f;
+
+    /// <summary>Start (or extend) a stumble after a leg hit.</summary>
+    public void Stumble(float seconds) => StumbleRemaining = Math.Max(StumbleRemaining, seconds);
+
     private float _crouchHeldTime;
     private bool _holdUsed;        // this press already did its hold action
     private Stance _pressStance;   // stance when the crouch button went down
@@ -94,6 +103,7 @@ public sealed class MovementModel
         Stance.Prone => Speed > StillSpeed ? "Crawling" : "Prone",
         Stance.Crouching => Speed > StillSpeed ? "Crouch walking" : "Crouching",
         _ when IsSprinting => "Sprinting",
+        _ when IsStumbling => "Stumbling",
         _ => Speed > StillSpeed ? "Walking" : "Standing",
     };
 
@@ -106,6 +116,7 @@ public sealed class MovementModel
         var direction = magnitude > 0.001f ? Vector2.Normalize(input.Direction) : Vector2.Zero;
 
         StanceTime += dt;
+        StumbleRemaining = Math.Max(0f, StumbleRemaining - dt);
         UpdateSprint(input, magnitude);
         UpdateStance(input, dt);
 
@@ -135,7 +146,7 @@ public sealed class MovementModel
         {
             _sprintLatched = input.SprintHeld;
         }
-        IsSprinting = _sprintLatched && !input.Aiming && magnitude > 0.2f && Stance is Stance.Standing or Stance.Crouching;
+        IsSprinting = _sprintLatched && !input.Aiming && !IsStumbling && magnitude > 0.2f && Stance is Stance.Standing or Stance.Crouching;
     }
 
     private void UpdateStance(MoveInput input, float dt)
@@ -277,6 +288,8 @@ public sealed class MovementModel
             speed = Settings.RunSpeed * curve;
         if (aiming)
             speed = Math.Min(speed, Settings.RunSpeed) * Settings.AimSpeedMultiplier;
+        if (IsStumbling)
+            speed *= StumbleSpeedFactor;
         return speed;
     }
 

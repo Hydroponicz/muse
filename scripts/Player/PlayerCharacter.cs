@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using Godot;
+using Muse.Core.Combat;
 using Muse.Characters;
 using Muse.Combat;
 using Muse.Core.Debug;
@@ -122,6 +123,8 @@ public partial class PlayerCharacter : CharacterBody3D
         _visual.AddChild(_model);
         Health = new HealthComponent { Name = "Health", DisplayName = "You" };
         AddChild(Health);
+        Health.Hit += OnHit;
+        Health.StateChanged += s => OnVitalStateChanged((VitalState)s);
         Weapons = new PlayerWeapons { Name = "Weapons", Player = this };
         AddChild(Weapons);
         Callable.From(() =>
@@ -507,6 +510,38 @@ public partial class PlayerCharacter : CharacterBody3D
         if (prone && !RoomToLie(yaw) && RoomToLie(Rotation.Y))
             return;
         Rotation = new Vector3(0, yaw, 0);
+    }
+
+    /// <summary>How hard hits throw the player's aim off (multiplier; 0 = off).</summary>
+    public float AimKickScale { get; set; } = 1f;
+    /// <summary>The last hit reaction the player felt (tests / debug).</summary>
+    public HitReaction? LastReaction { get; private set; }
+
+    /// <summary>Being hit: the body jolts, the camera shakes, the aim is thrown off, the pad
+    /// rumbles, and leg hits make you stumble (slow, no sprint) for a moment.</summary>
+    private void OnHit(Muse.Combat.HitInfo hit)
+    {
+        var r = Muse.Combat.BodyReactions.OnHit(_model, Health, hit, playClips: false);
+        if (r == null)
+            return;
+        LastReaction = r;
+        var s = r.Strength;
+        CameraRig.Shake(r.CameraShake);
+        InputDevices.Instance?.Rumble(0.35f + 0.4f * s, 0.3f + 0.7f * s, 0.12f + 0.2f * s);
+        if (!Health.Model.IsAlive)
+            return;
+        var kick = r.AimKickDegrees * AimKickScale;
+        CameraRig.AddLook((float)GD.RandRange(-0.6, 0.6) * kick, kick * 0.8f);
+        if (r.StumbleSeconds > 0f)
+            Movement.Stumble(r.StumbleSeconds);
+    }
+
+    private void OnVitalStateChanged(VitalState state)
+    {
+        if (state == VitalState.Dead)
+            Muse.Combat.BodyReactions.OnDied(_model, Health, Velocity);
+        else if (_model.Ragdoll is { State: not RagdollModifier.Phase.Off } ragdoll)
+            ragdoll.Stop(); // revived
     }
 
     private void RegisterDebugCommands()

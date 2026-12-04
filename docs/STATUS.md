@@ -1,9 +1,9 @@
 # Project status (living document: update at the end of every task)
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **1.6b Prone done and playtested (#6 closed).** Merged to `main` on 2026-12-04. **Next: to be planned with the director (1.7 Ragdolls & hit reactions is next on the roadmap).**
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **1.6b Prone done and playtested (#6 closed).** Merged to `main` on 2026-12-04. **1.7 Ragdolls & hit reactions: built, waiting for the director's playtest.**
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
 `preview` = `main` + any new work (merge to `main` only when the director asks; last merge 2026-12-04, through 1.6b prone).
 
@@ -30,6 +30,24 @@ _Last updated: 2026-12-03_
 - Modular weapons: generate weapons bare; optics/lights/suppressors/grips/magazines are separate
   attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
+
+## 1.7 Ragdolls & hit reactions: built (awaiting playtest)
+- Rules (`core/Muse.Core/Combat/Bodies.cs`, `HitReactions.cs`, `MovementModel.Stumble`): body limit +
+  lifetime + settle time (`BodySettings`, Low / Medium / High presets; default High = 40 bodies,
+  10 minutes, freeze after 4 s), oldest removed first (`BodyTracker`); what each hit zone does
+  (strength, stumble, aim kick, camera shake). Unit tested.
+- Ragdoll (`scripts/Characters/RagdollModifier.cs`): 12 rigid bodies + joints (hinged knees/elbows),
+  built from the pose the character died in, pushed by the killing shot / blast. The soldier skeleton is
+  scaled ~0.01, so Godot's PhysicalBone3D can't be used; bodies live in world space and a skeleton
+  modifier poses the bones. After settling it **freezes**: the pose is written into the skeleton and the
+  bodies are deleted (a lying body costs no physics). `BodyManager` enforces the limits.
+- Hit reactions (everyone): `HitReactionModifier` (spring jolt of the hit part: torso, head, arm, leg
+  buckle) + the three meshy clips (flinch / leg hit / stagger) mixed in at 70% on NPCs on their feet.
+  Player: camera shake (rotation only, never clips walls), aim kick, rumble, leg hits = stumble (slow,
+  no sprint).
+- Debug → Bodies, Debug → Hit reactions, Player → Hit player, Level → Teleport: firing range.
+  Self-test: limp on death, settles and freezes, on the ground, body limit removes the oldest,
+  reset, NPC jolt, player stumble.
 
 ## 1.6b Prone: done (playtested)
 - Rules (`MovementModel`): stances GoingProne / Prone / GettingUp (timed); tap crouch = crouch / stand

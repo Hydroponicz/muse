@@ -31,6 +31,9 @@ outside the repo. Each clip here was produced with `tools/blender/extract_animat
 | prone_crawl | Soldier_Prone_Movement_001 | loop | then `ground_fix.py --mode per-frame` (floated 17-24 cm). Hips rise a lot mid-stride (placeholder) | speed measured when prone is built |
 | going_prone | Soldier_GoingProne | oneshot | then `ground_fix.py --mode per-frame` (floated 9-27 cm). Ends in a push-up (arms straight): blends into prone_idle. Moves ~1 m forward | one-shot |
 | exiting_prone | Soldier_Exiting_Prone | oneshot | then `ground_fix.py --mode per-frame` (floated 1-16 cm). Ends standing, hands up | one-shot |
+| hit_flinch | Soldier_Flinch_001 | oneshot | (ground ok). Head/shoulder duck; game uses the first 75% at 1.7x, mixed in at 70% | one-shot |
+| hit_leg | Soldier_LegHit_001 | oneshot | (ground ok). Drops into a near-squat; same use | one-shot |
+| hit_stagger | Soldier_Stagger_001 | oneshot | (ground ok). Theatrical (big lean back, arms fly); same use, strong torso hits only | one-shot |
 
 Native speed = the travel the tool removed (`root_speed_mps`), or for in-place clips the
 planted-foot slide measured by `tools/blender/measure_stride_speed.py`; it goes into

@@ -41,6 +41,9 @@ the director. Keep every meshy prompt **under 400 characters** (meshy's limit).
   (strafes), "FACE DOWN ... the whole time" (prone), "hands stay in rifle-holding position"
   (weapon poses: hands posed on an invisible weapon).
 - Military terms help ("low ready", "high ready", "low crawl").
+- Reactions (hit, flinch, stagger) come out **theatrical and slow** (3 s, big swings, the last
+  third a held pose). Ask for "subtle, realistic, quick (under 1.5 seconds), small movement";
+  the game also speeds them up and mixes them in partly.
 - Steady poses come out well; complex hand work (reloads) and crawls come out poorly:
   prefer procedural solutions or mocap for those.
 - Problems the pipeline can fix (no need to re-prompt): posture angles, arm/leg overlap,

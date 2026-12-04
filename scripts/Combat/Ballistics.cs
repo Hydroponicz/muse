@@ -42,7 +42,7 @@ public static class Ballistics
         }
         var zone = box.Zone;
         var organs = box.Rig.OrgansHit(pos, dir);
-        box.Health.TakeDamage(new Damage(zone, DamageType.Bullet, damage, organs));
+        box.Health.TakeDamage(new Damage(zone, DamageType.Bullet, damage, organs), pos, dir);
         var m = box.Health.Model;
         var text = $"{box.Health.DisplayName} {zone}" + (organs.Count > 0 ? $" ({string.Join(", ", organs.Select(Anatomy.Name))})" : " (flesh)") +
                    $" → {m.State}" + (m.BleedPerSecond > 0 && !m.IsDead ? $", bleeding {m.BleedPerSecond:0.#}/s" : "");

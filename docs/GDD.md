@@ -45,6 +45,13 @@ conflict, pick the more fun one, then the more consistent and polished one.
 - **Physics-driven ragdolls and hit reactions inspired by GTA IV**: bodies
   react to where and how hard they are hit, stumble and fall believably.
   **Approved**
+  - **Hit reactions apply to the player too** (director): the body jolts, the camera
+    shakes, the aim is thrown off, the controller rumbles, leg hits make you stumble.
+    **Approved**
+  - **Bodies are a player setting** (director): how many bodies stay in the level and
+    for how long (options menu later; presets Low / Medium / High, default High:
+    40 bodies, 10 minutes). Settled bodies freeze, so they cost no physics.
+    **Approved**
 - **Shots come from the gun barrel, not the camera.** The crosshair chooses the
   target point, but bullets travel from the weapon's muzzle to it, so the
   over-the-shoulder camera can never let a player shoot around corners or

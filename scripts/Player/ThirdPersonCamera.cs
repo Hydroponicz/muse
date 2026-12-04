@@ -163,7 +163,35 @@ public partial class ThirdPersonCamera : Node3D
             var safe = Mathf.Max(0f, pivot.DistanceTo(hitPoint) - MinWallClearance);
             lens = pivot + toLens.Normalized() * safe;
         }
-        _camera.GlobalTransform = new Transform3D(basis, lens);
+        _camera.GlobalTransform = new Transform3D(ApplyShake(basis, (float)GetProcessDeltaTime()), lens);
+    }
+
+    /// <summary>Shake strength multiplier (debug; 0 = off).</summary>
+    public float ShakeScale { get; set; } = 1f;
+    /// <summary>Largest shake rotation at full strength (degrees).</summary>
+    public float ShakeDegrees { get; set; } = 2.2f;
+    private float _shake, _shakeTime;
+    public float CurrentShake => _shake;
+
+    /// <summary>Kick the camera (0..1; adds up, decays in about half a second). Rotation only,
+    /// so the lens never moves into walls.</summary>
+    public void Shake(float amount) => _shake = Mathf.Clamp(_shake + amount * ShakeScale, 0f, 1f);
+
+    private Basis ApplyShake(Basis basis, float dt)
+    {
+        if (_shake <= 0.001f)
+        {
+            _shake = 0f;
+            return basis;
+        }
+        _shakeTime += dt;
+        var t = _shakeTime * 31f;
+        var a = Mathf.DegToRad(ShakeDegrees) * _shake * _shake;
+        var pitch = (Mathf.Sin(t) + 0.5f * Mathf.Sin(t * 2.3f + 1f)) / 1.5f * a;
+        var yaw = (Mathf.Sin(t * 1.3f + 2f) + 0.5f * Mathf.Sin(t * 2.9f)) / 1.5f * a;
+        var roll = Mathf.Sin(t * 0.9f + 4f) * a * 0.6f;
+        _shake = Mathf.MoveToward(_shake, 0f, dt * 2f);
+        return basis * Basis.FromEuler(new Vector3(pitch, yaw, roll));
     }
 
     /// <summary>Free distance along a direction before the probe sphere would touch the world.</summary>

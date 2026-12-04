@@ -29,7 +29,7 @@ Order is top to bottom. Each item is one `feature/*` branch → PR into `preview
   - **Weapon obstruction**: barrel near a wall -> raise/retract the gun (high ready),
     firing disabled until clear.
 - ✅ 1.6b Prone: hold Crouch to go prone, crawl, shoot prone.
-- 1.7 Ragdolls & hit reactions v1 (GTA IV–style target).
+- 🔄 1.7 Ragdolls & hit reactions v1 (GTA IV–style target): built, awaiting playtest.
 - 1.8 Snap-to-cover v1 (GTA-style): enter/exit, peek, blind fire, move between cover.
 - 1.9 Grey-box street map (2–3 blocks, ~3-minute route).
 - 1.10 VIP AI + commands (Follow, Hold, Get down); stabilising a downed VIP.

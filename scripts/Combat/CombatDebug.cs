@@ -53,6 +53,104 @@ public partial class CombatDebug : Node
         Add(DebugCommand.Action("Player", "Down player", () => Player.Health.Model.GoDown()));
         Add(DebugCommand.Action("Player", "Kill player (headshot)", () => Player.Health.TakeDamage(new Damage(HitZone.Head, DamageType.Bullet, 1f))));
         Add(DebugCommand.Action("Player", "Revive player", () => Player.Health.Model.Reset()));
+        Add(DebugCommand.Action("Player", "Hit player: leg", () => HitPlayer(HitZone.LeftLeg, 20f), "Leg jolt + stumble (slow, no sprint)"));
+        Add(DebugCommand.Action("Player", "Hit player: arm", () => HitPlayer(HitZone.RightArm, 15f), "Arm flinch + aim kick"));
+        Add(DebugCommand.Action("Player", "Hit player: chest", () => HitPlayer(HitZone.Chest, 20f), "Torso jolt + camera shake"));
+        RegisterBodyCommands(Add);
+    }
+
+    /// <summary>Hit the player from the front (as if shot by someone ahead).</summary>
+    private void HitPlayer(HitZone zone, float amount)
+    {
+        var forward = -Player.GlobalBasis.Z;
+        var at = Player.GlobalPosition + Vector3.Up * (zone is HitZone.LeftLeg or HitZone.RightLeg ? 0.5f : 1.35f);
+        Player.Health.TakeDamage(new Damage(zone, DamageType.Bullet, amount), at, -forward);
+    }
+
+    private void RegisterBodyCommands(Action<DebugCommand> add)
+    {
+        var bs = BodyManager.Settings;
+        void Preset(BodySettings p) { bs.MaxBodies = p.MaxBodies; bs.LifetimeSeconds = p.LifetimeSeconds; bs.SettleSeconds = p.SettleSeconds; BodyManager.Instance.Enforce(); LogBodies(); }
+        add(DebugCommand.Toggle("Bodies", "Ragdolls", () => BodyManager.RagdollsEnabled, v => BodyManager.RagdollsEnabled = v, "Off: the dead keep the collapse animation"));
+        add(DebugCommand.Slider("Bodies", "Max bodies", () => bs.MaxBodies, v => { bs.MaxBodies = (int)v; BodyManager.Instance.Enforce(); }, 0f, 100f, 1f, "Most bodies kept in the level; the oldest is removed first"));
+        add(DebugCommand.Slider("Bodies", "Body lifetime (s)", () => bs.LifetimeSeconds, v => { bs.LifetimeSeconds = v; BodyManager.Instance.Enforce(); }, 0f, 1200f, 10f, "Seconds a body stays (0 = until the limit pushes it out)"));
+        add(DebugCommand.Slider("Bodies", "Settle time (s)", () => bs.SettleSeconds, v => bs.SettleSeconds = v, 1f, 10f, 0.5f, "Seconds of physics before a body freezes in place (frozen bodies cost nothing)"));
+        add(DebugCommand.Action("Bodies", "Preset: Low", () => Preset(BodySettings.Low()), "8 bodies, 1 minute, settle 2.5 s"));
+        add(DebugCommand.Action("Bodies", "Preset: Medium", () => Preset(BodySettings.Medium()), "20 bodies, 3 minutes, settle 3 s"));
+        add(DebugCommand.Action("Bodies", "Preset: High (default)", () => Preset(BodySettings.High()), "40 bodies, 10 minutes, settle 4 s"));
+        add(DebugCommand.Action("Bodies", "Spawn & kill 10 dummies", () => SpawnAndKill(10), "Stress test: 10 dummies in front of you, shot dead"));
+        add(DebugCommand.Action("Bodies", "Kill all dummies", KillAll, "Headshot every dummy from your direction"));
+        add(DebugCommand.Action("Bodies", "Remove all bodies", () => { BodyManager.Instance.RemoveAll(); LogBodies(); }));
+        add(DebugCommand.Action("Bodies", "Delete spawned dummies", () => { foreach (var d in Dummies().Where(d => d.Name.ToString().StartsWith("Spawned")).ToList()) { BodyManager.Instance.Unregister(d); d.QueueFree(); } }));
+        add(DebugCommand.Action("Bodies", "Show body count", LogBodies));
+        add(DebugCommand.Toggle("Hit reactions", "Hit reactions", () => BodyReactions.ReactionsEnabled, v => BodyReactions.ReactionsEnabled = v, "Body jolts when hit (everyone)"));
+        add(DebugCommand.Action("Hit reactions", "Hit dummies: chest", () => HitDummies(HitZone.Chest, 30f), "Strong torso hit from your direction (stagger)"));
+        add(DebugCommand.Action("Hit reactions", "Hit dummies: arm", () => HitDummies(HitZone.RightArm, 12f), "Light hit (flinch)"));
+        add(DebugCommand.Action("Hit reactions", "Hit dummies: leg", () => HitDummies(HitZone.LeftLeg, 15f), "Leg hit (knee buckles)"));
+        add(DebugCommand.Slider("Hit reactions", "Jolt strength", () => BodyReactions.ReactionStrength, v => BodyReactions.ReactionStrength = v, 0f, 2f, 0.1f));
+        add(DebugCommand.Slider("Hit reactions", "Reaction clip mix", () => ClipWeight, v => { ClipWeight = v; foreach (var d in Dummies()) d.Model.ReactionClipWeight = v; }, 0f, 1f, 0.05f, "How much of the meshy flinch / stagger / leg-hit clips shows on dummies (0 = jolt only)"));
+        add(DebugCommand.Slider("Hit reactions", "Reaction clip speed", () => ClipSpeed, v => { ClipSpeed = v; foreach (var d in Dummies()) d.Model.ReactionClipSpeed = v; }, 0.5f, 3f, 0.1f));
+        add(DebugCommand.Slider("Hit reactions", "Player camera shake", () => Player.CameraRig.ShakeScale, v => Player.CameraRig.ShakeScale = v, 0f, 2f, 0.1f));
+        add(DebugCommand.Slider("Hit reactions", "Player aim kick", () => Player.AimKickScale, v => Player.AimKickScale = v, 0f, 2f, 0.1f));
+        add(DebugCommand.Slider("Hit reactions", "Bullet push on bodies", () => BulletPush, v => { BulletPush = v; foreach (var d in Dummies()) if (d.Model.Ragdoll != null) d.Model.Ragdoll.BulletImpulse = v; }, 0f, 80f, 2f, "How hard the killing shot shoves a ragdoll"));
+    }
+
+    private float ClipWeight = 0.7f, ClipSpeed = 1.7f, BulletPush = 22f;
+    private int _spawned;
+
+    private void LogBodies() => DebugMenu.Instance?.Log($"Bodies: {BodyManager.Instance.Count} / {BodyManager.Settings.MaxBodies}, lifetime {BodyManager.Settings.LifetimeSeconds:0} s");
+
+    /// <summary>Non-lethal hit on every standing dummy, from the player's side.</summary>
+    private void HitDummies(HitZone zone, float amount)
+    {
+        foreach (var d in Dummies().Where(d => d.Health.Model.IsAlive && !d.Removed))
+        {
+            var height = zone is HitZone.LeftLeg or HitZone.RightLeg ? 0.5f : zone == HitZone.Head ? 1.6f : 1.3f;
+            var at = d.GlobalPosition + Vector3.Up * height;
+            var dir = at - (Player.GlobalPosition + Vector3.Up * 1.4f);
+            dir.Y = 0;
+            dir = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Forward;
+            d.Health.TakeDamage(new Damage(zone, DamageType.Bullet, amount), at, dir);
+        }
+    }
+
+    private void KillAll()
+    {
+        foreach (var d in Dummies().Where(d => !d.Health.Model.IsDead && !d.Removed))
+            ShootDead(d);
+    }
+
+    /// <summary>A lethal headshot from the player's side (pushes the body away from the player).</summary>
+    private void ShootDead(CombatCharacter d)
+    {
+        var head = d.GlobalPosition + Vector3.Up * 1.6f;
+        var dir = head - (Player.GlobalPosition + Vector3.Up * 1.4f);
+        dir.Y = 0;
+        dir = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Forward;
+        d.Health.TakeDamage(new Damage(HitZone.Head, DamageType.Bullet, 200f), head - dir * 0.1f, dir);
+    }
+
+    private void SpawnAndKill(int count)
+    {
+        var level = Player.GetParent();
+        var forward = -Player.GlobalBasis.Z;
+        forward.Y = 0;
+        forward = forward.Normalized();
+        var right = forward.Cross(Vector3.Up);
+        var list = new List<CombatCharacter>();
+        for (var i = 0; i < count; i++)
+        {
+            var row = i / 5;
+            var col = i % 5 - 2;
+            var d = new CombatCharacter { Name = $"Spawned{++_spawned}", DisplayName = $"Spawned {_spawned}" };
+            d.Position = Player.GlobalPosition + forward * (4f + row * 2f) + right * col * 1.4f;
+            level.AddChild(d);
+            d.LookAt(Player.GlobalPosition with { Y = d.GlobalPosition.Y }, Vector3.Up); // forward (-Z) to the player
+            d.ShowLabel = false; // ten overlapping status labels are unreadable
+            list.Add(d);
+        }
+        // Give them a frame to pose, then shoot them all.
+        GetTree().CreateTimer(0.2).Timeout += () => { foreach (var d in list) if (IsInstanceValid(d)) ShootDead(d); LogBodies(); };
     }
 
     public override void _EnterTree() => Ballistics.Reported += OnBullet;
@@ -108,7 +206,9 @@ public partial class CombatDebug : Node
             // within ~2.5 m, badly hurt at ~4 m, nothing at the edge of the radius.
             var t = 1f - Mathf.Clamp((d - 1.5f) / (radius - 1.5f), 0f, 1f);
             var dmg = maxDamage * t * t;
-            h.TakeDamage(new Damage(HitZone.Chest, DamageType.Explosion, dmg));
+            var away = owner.GlobalPosition + Vector3.Up - at;
+            away = away.LengthSquared() > 1e-4f ? (away.Normalized() + Vector3.Up * 0.6f).Normalized() : Vector3.Up;
+            h.TakeDamage(new Damage(HitZone.Chest, DamageType.Explosion, dmg), at, away);
         }
         DebugMenu.Instance?.Log($"Explosion at {at.Snapped(Vector3.One * 0.1f)}");
     }

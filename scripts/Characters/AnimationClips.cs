@@ -32,6 +32,9 @@ public static class SoldierClips
     public const string ProneIdle = "prone_idle";
     public const string ProneCrawl = "prone_crawl";
     public const string ExitingProne = "exiting_prone";
+    public const string HitFlinch = "hit_flinch";
+    public const string HitLeg = "hit_leg";
+    public const string HitStagger = "hit_stagger";
 
     private const string Dir = "res://assets/animations/soldier/";
     /// <summary>Crawl clip's authored pace (m/s), measured from the hand plants.</summary>
@@ -58,6 +61,10 @@ public static class SoldierClips
         new(ProneIdle, Dir + "prone_idle.glb", Loop: true),
         new(ProneCrawl, Dir + "prone_crawl.glb", Loop: true, NativeSpeed: ProneCrawlNative),
         new(ExitingProne, Dir + "exiting_prone.glb", Loop: false),
+        // Hit reactions (one-shots blended over the current pose, standing only).
+        new(HitFlinch, Dir + "hit_flinch.glb", Loop: false),
+        new(HitLeg, Dir + "hit_leg.glb", Loop: false),
+        new(HitStagger, Dir + "hit_stagger.glb", Loop: false),
         // Directional set, used while aiming (facing the camera, moving any direction).
         // Retimed so every directional clip has a 1.0 s stride starting on a left-foot plant
         // (tools/blender/retime_animation.py), so they can be blended in step.

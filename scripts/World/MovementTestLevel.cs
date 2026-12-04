@@ -109,6 +109,7 @@ public partial class MovementTestLevel : Node3D
                      ("Teleport: stairs", new Vector3(-6, 0.05f, 2.4f)),
                      ("Teleport: long wall", new Vector3(-12, 0.05f, -17.2f)),
                      ("Teleport: cover blocks", new Vector3(0, 0.05f, -6f)),
+                     ("Teleport: firing range (dummies)", new Vector3(0, 0.05f, -15f)),
                      ("Teleport: high-ceiling hall", new Vector3(-30f, 0.05f, 0f)),
                      ("Teleport: hall doorway", new Vector3(-25f, 0.05f, 0f)),
                  })
@@ -810,6 +811,56 @@ public partial class MovementTestLevel : Node3D
             case 87 when _t > 0.8f:
                 Check(m.Stance == Muse.Core.Movement.Stance.Crouching, $"no room to lie down at a wall: stays crouched ({m.Stance})");
                 ReleaseAll();
+                _step = 91; _t = 0;
+                break;
+
+            // Ragdolls, the body limit and hit reactions (task 1.7).
+            case 91 when _t > 0.1f:
+            {
+                foreach (var d in Dummies()) d.Reset();
+                Muse.Combat.BodyManager.Settings.SettleSeconds = 1.5f;
+                var a = Dummy(0);
+                _hipsBefore = a.GlobalPosition.Y + 1f;
+                a.Health.TakeDamage(new Muse.Core.Combat.Damage(Muse.Core.Combat.HitZone.Head, Muse.Core.Combat.DamageType.Bullet, 200f), a.GlobalPosition + Vector3.Up * 1.6f, Vector3.Back);
+                // A non-lethal arm hit on another dummy: it should jolt.
+                var c = Dummy(2);
+                c.Health.TakeDamage(new Muse.Core.Combat.Damage(Muse.Core.Combat.HitZone.RightArm, Muse.Core.Combat.DamageType.Bullet, 10f), c.GlobalPosition + Vector3.Up * 1.3f, Vector3.Back);
+                _step = 92; _t = 0;
+                break;
+            }
+            case 92 when _t > 0.12f:
+                Check((Dummy(2).Model.Reactions?.CurrentDegrees ?? 0f) > 1f, $"an arm hit jolts the dummy ({Dummy(2).Model.Reactions?.CurrentDegrees ?? 0f:0.0} deg)");
+                Check(Dummy(0).Model.Ragdoll?.State == Muse.Characters.RagdollModifier.Phase.Simulating, $"a killed dummy goes limp ({Dummy(0).Model.Ragdoll?.State})");
+                _step = 93; _t = 0;
+                break;
+            case 93 when _t > 2.2f:
+            {
+                var r = Dummy(0).Model.Ragdoll!;
+                Check(r.State == Muse.Characters.RagdollModifier.Phase.Frozen, $"the body settles and freezes, no physics left ({r.State}, {r.BodyCount} bodies)");
+                var hips = Dummy(0).Model.Skeleton!.GlobalTransform * Dummy(0).Model.Skeleton!.GetBoneGlobalPose(Dummy(0).Model.Skeleton!.FindBone("Hips"));
+                Check(hips.Origin.Y < _hipsBefore - 0.5f, $"the body ends up on the ground (hips at {hips.Origin.Y:0.00} m)");
+                Check(Muse.Combat.BodyManager.Instance.Count == 1, $"the body is counted ({Muse.Combat.BodyManager.Instance.Count})");
+                // Body limit 1: a second death removes the first body.
+                Muse.Combat.BodyManager.Settings.MaxBodies = 1;
+                var b = Dummy(1);
+                b.Health.TakeDamage(new Muse.Core.Combat.Damage(Muse.Core.Combat.HitZone.Head, Muse.Core.Combat.DamageType.Bullet, 200f), b.GlobalPosition + Vector3.Up * 1.6f, Vector3.Back);
+                _step = 94; _t = 0;
+                break;
+            }
+            case 94 when _t > 0.1f:
+                Check(Dummy(0).Removed && !Dummy(1).Removed, $"over the body limit: the oldest body is removed ({Dummy(0).Removed}, {Dummy(1).Removed})");
+                Muse.Combat.BodyManager.Settings.MaxBodies = Muse.Core.Combat.BodySettings.High().MaxBodies;
+                Muse.Combat.BodyManager.Settings.SettleSeconds = Muse.Core.Combat.BodySettings.High().SettleSeconds;
+                foreach (var d in Dummies()) d.Reset();
+                Check(!Dummy(0).Removed && Dummy(0).Visible && Muse.Combat.BodyManager.Instance.Count == 0, "reset brings removed dummies back");
+                // Shot in the leg: stumble.
+                _player.Health.TakeDamage(new Muse.Core.Combat.Damage(Muse.Core.Combat.HitZone.LeftLeg, Muse.Core.Combat.DamageType.Bullet, 10f), _player.GlobalPosition + Vector3.Up * 0.5f, Vector3.Back);
+                _step = 95; _t = 0;
+                break;
+            case 95 when _t > 0.1f:
+                Check(_player.Movement.IsStumbling, $"a leg hit makes the player stumble ({_player.Movement.StateLabel})");
+                Check(_player.CameraRig.CurrentShake > 0f || _player.LastReaction != null, "a hit shakes the player's camera");
+                _player.Health.Model.Reset();
                 _step = 90; _t = 0;
                 break;
 
@@ -820,6 +871,8 @@ public partial class MovementTestLevel : Node3D
                 break;
         }
     }
+
+    private float _hipsBefore;
 
     private void Check(bool ok, string what)
     {

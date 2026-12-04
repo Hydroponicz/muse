@@ -6,15 +6,17 @@ namespace Muse.Combat;
 
 /// <summary>
 /// A non-player character with a model, health and hitboxes (used for firing-range dummies
-/// now; the base for VIPs/enemies later). Shows a status label and a placeholder pose for
-/// downed/dead until the downed animations and ragdolls arrive.
+/// now; the base for VIPs/enemies later). Shows a status label; reacts to hits and goes limp
+/// (ragdoll) on death.
 /// </summary>
-public partial class CombatCharacter : Node3D
+public partial class CombatCharacter : Node3D, IDeadBody
 {
     public CharacterModel Model { get; private set; } = null!;
     public HealthComponent Health { get; private set; } = null!;
     public HitBoxRig HitBoxes { get; private set; } = null!;
     public string DisplayName { get; set; } = "Dummy";
+    /// <summary>Status label above the head.</summary>
+    public bool ShowLabel { get; set; } = true;
 
     private Label3D _label = null!;
     private Vector3 _home;
@@ -29,6 +31,7 @@ public partial class CombatCharacter : Node3D
         _label = new Label3D { Position = Vector3.Up * 2.15f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 26, OutlineSize = 8, NoDepthTest = true };
         AddChild(_label);
         Health.StateChanged += _ => UpdatePose();
+        Health.Hit += hit => BodyReactions.OnHit(Model, Health, hit, playClips: true);
         Callable.From(() =>
         {
             HitBoxes = new HitBoxRig { Name = "HitBoxes", Skeleton = Model.Skeleton!, Health = Health };
@@ -38,6 +41,7 @@ public partial class CombatCharacter : Node3D
 
     public override void _Process(double delta)
     {
+        _label.Visible = ShowLabel;
         _label.Text = Health.StatusText;
         _label.Modulate = Health.Model.State switch
         {
@@ -48,19 +52,49 @@ public partial class CombatCharacter : Node3D
         };
     }
 
+    /// <summary>True once the body was cleared away by the body limit / lifetime (until reset).</summary>
+    public bool Removed { get; private set; }
+
     public void Reset()
     {
+        BodyManager.Instance.Unregister(this);
+        Model.Ragdoll?.Stop();
+        Model.Reactions?.Clear();
+        if (Removed)
+        {
+            Removed = false;
+            Visible = true;
+            if (HitBoxes != null) HitBoxes.ProcessMode = ProcessModeEnum.Inherit;
+        }
+        _wasDead = false;
         Health.Model.Reset();
         GlobalPosition = _home;
         UpdatePose();
     }
 
-    /// <summary>Placeholder poses until the downed animations (and ragdolls, task 1.7) exist.</summary>
+    /// <summary>Body limit / lifetime reached: hide the dummy (and its hitboxes) until reset.</summary>
+    public void RemoveBody()
+    {
+        Model.Ragdoll?.Stop();
+        Removed = true;
+        Visible = false;
+        if (HitBoxes != null) HitBoxes.ProcessMode = ProcessModeEnum.Disabled;
+    }
+
+    private bool _wasDead;
+
+    /// <summary>Stance from the health state; on death the body goes limp (ragdoll) and joins the body limit.</summary>
     private void UpdatePose()
     {
         var m = Health.Model;
         Model.Stance = m.IsAlive ? ModelStance.Stand : ModelStance.Down;
         Model.Lifeless = m.IsDead;
         Model.Speed = 0;
+        if (m.IsDead && !_wasDead)
+        {
+            _wasDead = true;
+            BodyReactions.OnDied(Model, Health, Vector3.Zero);
+            BodyManager.Instance.Register(this);
+        }
     }
 }

@@ -75,11 +75,43 @@ public partial class CharacterModel : Node3D
     private readonly List<(float Speed, float Native)> _pronePoints = new();
     private AnimationNodeTransition? _stanceNode;
 
+    private static readonly (string Node, string Clip)[] ReactionClips =
+    {
+        ("react_flinch", SoldierClips.HitFlinch), ("react_leg", SoldierClips.HitLeg), ("react_stagger", SoldierClips.HitStagger),
+    };
+    private readonly List<string> _reactionNodes = new();
+    private float _reactionMix, _reactionLeft;
+    private readonly Dictionary<string, float> _reactionLengths = new();
+    /// <summary>Share of each meshy reaction clip used (the end is a held standing pose).</summary>
+    public const float ReactionClipPortion = 0.75f;
+
+    /// <summary>How much of the hit-reaction clips shows (0 = procedural jolt only).</summary>
+    public float ReactionClipWeight { get; set; } = 0.7f;
+    /// <summary>Playback speed of the hit-reaction clips (authored slow, ~3 s).</summary>
+    public float ReactionClipSpeed { get; set; } = 1.7f;
+
+    /// <summary>Play a hit-reaction clip ("react_flinch", "react_leg", "react_stagger") if it exists.
+    /// Only on the feet; a new reaction replaces the one playing.</summary>
+    public bool PlayReactionClip(string node)
+    {
+        if (Tree == null || !_reactionNodes.Contains(node) || Stance is not (ModelStance.Stand or ModelStance.Crouch))
+            return false;
+        foreach (var n in _reactionNodes)
+            if (n != node)
+                Tree.Set($"parameters/{n}_shot/request", (int)AnimationNodeOneShot.OneShotRequest.FadeOut);
+        Tree.Set($"parameters/{node}_shot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
+        var clip = Array.Find(ReactionClips, c => c.Node == node).Clip;
+        _reactionLeft = _reactionLengths.GetValueOrDefault(clip, 1.5f) / Mathf.Max(ReactionClipSpeed, 0.1f);
+        return true;
+    }
+
     public Skeleton3D? Skeleton { get; private set; }
     public AnimationTree? Tree { get; private set; }
     public HeadClearanceModifier? Duck { get; private set; }
     public FootGroundingModifier? Grounding { get; private set; }
     public LowerBodyTwistModifier? Twist { get; private set; }
+    public HitReactionModifier? Reactions { get; private set; }
+    public RagdollModifier? Ragdoll { get; private set; }
 
     /// <summary>Largest leg turn (degrees) used for sideways movement while aiming.</summary>
     public float MaxTwist { get; set; } = 75f;
@@ -127,6 +159,12 @@ public partial class CharacterModel : Node3D
             Skeleton.AddChild(Grounding);
             Duck = new HeadClearanceModifier { Name = "HeadClearance" };
             Skeleton.AddChild(Duck);
+            // Hit jolts on top of everything above; the ragdoll overrides all of it when dead.
+            // (The weapon rig is added after these, so it follows.)
+            Reactions = new HitReactionModifier { Name = "HitReactions", Body = this };
+            Skeleton.AddChild(Reactions);
+            Ragdoll = new RagdollModifier { Name = "Ragdoll", Model = this, Active = false };
+            Skeleton.AddChild(Ragdoll);
         }
         var player = model.FindChild("AnimationPlayer", true, false) as AnimationPlayer;
         if (player == null)
@@ -185,6 +223,20 @@ public partial class CharacterModel : Node3D
             }
             Tree.Set("parameters/stance/transition_request", StanceName(Stance));
             _appliedStance = Stance;
+        }
+
+        if (_reactionNodes.Count > 0)
+        {
+            // Off the feet the clips would fight the lying poses: fade them out.
+            var onFeetNow = Stance is ModelStance.Stand or ModelStance.Crouch;
+            _reactionLeft = Mathf.Max(0f, _reactionLeft - (float)delta);
+            // Layer in fast when a clip starts; out over the clip's last 0.4 s (before the
+            // one-shot itself fades to the layer's idle base).
+            var target = onFeetNow && _reactionLeft > 0.4f ? ReactionClipWeight : 0f;
+            _reactionMix = Mathf.MoveToward(_reactionMix, target, (float)delta * (target > _reactionMix ? 12f : 2.5f));
+            Tree.Set("parameters/react_mix/blend_amount", _reactionMix);
+            foreach (var n in _reactionNodes)
+                Tree.Set($"parameters/{n}_rate/scale", ReactionClipSpeed);
         }
 
         if (_slideLength > 0f && SlideDuration > 0.05f)
@@ -318,6 +370,12 @@ public partial class CharacterModel : Node3D
                     animation.Length = (float)lastKey;
             }
             library.AddAnimation(clip.Name, animation);
+            if (clip.Name is SoldierClips.HitFlinch or SoldierClips.HitLeg or SoldierClips.HitStagger)
+            {
+                // The meshy reactions are back to standing by ~75%; the rest is a held pose.
+                animation.Length *= ReactionClipPortion;
+                _reactionLengths[clip.Name] = (float)animation.Length;
+            }
             if (clip.Name == SoldierClips.Slide)
                 _slideLength = (float)animation.Length;
             if (clip.Name == SoldierClips.GoingProne)
@@ -433,7 +491,37 @@ public partial class CharacterModel : Node3D
         root.ConnectNode("stance", 5, _hasProne ? "going_prone_rate" : "crouch_rate");
         root.ConnectNode("stance", 6, _hasProne ? "prone_rate" : "crouch_rate");
         root.ConnectNode("stance", 7, _hasProne ? "exiting_prone_rate" : "crouch_rate");
-        root.ConnectNode("output", 0, "stance");
+        // Hit-reaction clips: a separate layer (one-shots over an idle base) mixed over the stance
+        // only while a clip plays, and only partly (the clips are theatrical). A blend-tree node can
+        // feed only one input, hence the layer's own base instead of reusing "stance".
+        var last = "stance";
+        string? layer = null;
+        foreach (var (node, clip) in ReactionClips)
+        {
+            if (!_loaded.Contains(clip))
+                continue;
+            if (layer == null)
+            {
+                root.AddNode("react_base", new AnimationNodeAnimation { Animation = Clip(SoldierClips.Idle) });
+                layer = "react_base";
+            }
+            root.AddNode(node + "_anim", new AnimationNodeAnimation { Animation = Clip(clip) });
+            root.AddNode(node + "_rate", new AnimationNodeTimeScale());
+            root.ConnectNode(node + "_rate", 0, node + "_anim");
+            root.AddNode(node + "_shot", new AnimationNodeOneShot { FadeInTime = 0.08f, FadeOutTime = 0.45f });
+            root.ConnectNode(node + "_shot", 0, layer);
+            root.ConnectNode(node + "_shot", 1, node + "_rate");
+            _reactionNodes.Add(node);
+            layer = node + "_shot";
+        }
+        if (layer != null && _reactionNodes.Count > 0)
+        {
+            root.AddNode("react_mix", new AnimationNodeBlend2());
+            root.ConnectNode("react_mix", 0, "stance");
+            root.ConnectNode("react_mix", 1, layer);
+            last = "react_mix";
+        }
+        root.ConnectNode("output", 0, last);
         return root;
     }
 
