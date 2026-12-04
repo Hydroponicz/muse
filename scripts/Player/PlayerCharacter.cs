@@ -73,6 +73,7 @@ public partial class PlayerCharacter : CharacterBody3D
     public System.Collections.Generic.IEnumerable<HitBox> Rigs => HitBoxes?.Boxes ?? System.Array.Empty<HitBox>();
     private ShapeCast3D _headroom = null!;
     private ShapeCast3D _crouchRoom = null!;
+    private bool _crouchBlocked;
     // Reused by the step climb (per-frame allocations leak warnings at exit).
     private readonly KinematicCollision3D _stepBlocked = new(), _stepUp = new(), _stepDown = new();
     /// <summary>Lying body (prone): a long low capsule from the hands to the feet.</summary>
@@ -255,14 +256,22 @@ public partial class PlayerCharacter : CharacterBody3D
         var world = CameraRig.FlatRight * stick.X - CameraRig.FlatForward * stick.Y;
 
         Movement.SprintMode = InputDevices.Instance.ActiveFamily.IsGamepad() ? SprintMode.Toggle : SprintMode.Hold;
+        // Closing the debug menu with Circle (= Crouch on a controller) must not crouch / get up:
+        // ignore the crouch button until it's released.
+        if (Muse.Debug.DebugMenu.Instance is { ClosedAtPhysicsFrame: > 0 } menu && Engine.GetPhysicsFrames() - menu.ClosedAtPhysicsFrame <= 2)
+            _crouchBlocked = true;
+        if (_crouchBlocked && !Input.IsActionPressed(GameActions.Crouch))
+            _crouchBlocked = false;
+        var crouchHeld = !_crouchBlocked && Input.IsActionPressed(GameActions.Crouch);
+
         Movement.SyncVelocity(new Vec2(Velocity.X, Velocity.Z));
         Movement.Step(new MoveInput
         {
             Direction = new Vec2(world.X, world.Z),
             SprintHeld = Input.IsActionPressed(GameActions.Sprint),
             SprintPressed = Input.IsActionJustPressed(GameActions.Sprint),
-            CrouchPressed = Input.IsActionJustPressed(GameActions.Crouch),
-            CrouchHeld = Input.IsActionPressed(GameActions.Crouch),
+            CrouchPressed = crouchHeld && Input.IsActionJustPressed(GameActions.Crouch),
+            CrouchHeld = crouchHeld,
             Aiming = aiming,
             CanStand = !_headroom.IsColliding() && (!Movement.IsProneOrTransition || !_crouchRoom.IsColliding()),
             CanCrouch = !_crouchRoom.IsColliding(),
@@ -331,8 +340,11 @@ public partial class PlayerCharacter : CharacterBody3D
             {
                 Stance.Crouching => ModelStance.Crouch,
                 Stance.Sliding => ModelStance.Slide,
-                Stance.GoingProne => ModelStance.GoingProne,
+                // Start blending into the lying / upright pose before the clip ends, so the
+                // cross-fade overlaps the clip's last part instead of snapping after it.
+                Stance.GoingProne => Progress() > ProneBlendStart ? ModelStance.Prone : ModelStance.GoingProne,
                 Stance.Prone => ModelStance.Prone,
+                Stance.GettingUp when Progress() > GetUpBlendStart => Movement.GetUpTarget == Stance.Crouching ? ModelStance.Crouch : ModelStance.Stand,
                 Stance.GettingUp => ModelStance.GettingUp,
                 _ => ModelStance.Stand,
             };
@@ -458,6 +470,14 @@ public partial class PlayerCharacter : CharacterBody3D
         _capsuleVisual.Scale = new Vector3(_capsule.Radius / Radius, h / StandingHeight, _capsule.Radius / Radius);
     }
 
+    /// <summary>Share of a going-prone / getting-up transition where the model starts blending
+    /// into the next pose.</summary>
+    public float ProneBlendStart { get; set; } = 0.7f;
+    public float GetUpBlendStart { get; set; } = 0.8f;
+    private float Progress() => Mathf.Clamp(Movement.StanceTime / Mathf.Max(Movement.TransitionSeconds, 0.01f), 0f, 1f);
+
+    private static string YesNo(bool b) => b ? "yes" : "NO";
+
     /// <summary>Is there room for the lying body at this heading (nothing within its length)?</summary>
     private bool RoomToLie(float yaw)
     {
@@ -530,9 +550,11 @@ public partial class PlayerCharacter : CharacterBody3D
         Add(DebugCommand.Slider("Prone", "Getting up seconds", () => s.GetUpSeconds, v => s.GetUpSeconds = v, 0.4f, 2.5f, 0.05f));
         Add(DebugCommand.Slider("Prone", "Getting up to crouch seconds", () => s.GetUpToCrouchSeconds, v => s.GetUpToCrouchSeconds = v, 0.3f, 2f, 0.05f));
         Add(DebugCommand.Slider("Prone", "Blend time", () => _model.ProneCrossFade, v => _model.ProneCrossFade = v, 0f, 1f, 0.05f, "Blend in and out of the going prone / getting up clips"));
+        Add(DebugCommand.Slider("Prone", "Blend into lying at", () => ProneBlendStart, v => ProneBlendStart = v, 0.3f, 1f, 0.05f, "Share of going prone after which the lying pose blends in"));
+        Add(DebugCommand.Slider("Prone", "Blend into standing at", () => GetUpBlendStart, v => GetUpBlendStart = v, 0.3f, 1f, 0.05f, "Share of getting up after which the standing / crouching pose blends in"));
         Add(DebugCommand.Action("Prone", "Go prone now", () => Movement.ForceStance(Stance.Prone), "Lie down instantly (skips the animation)"));
         Add(DebugCommand.Action("Prone", "Stand up now", () => Movement.ForceStance(Stance.Standing)));
-        Add(DebugCommand.Action("Prone", "Show room-to-lie check", () => GD.Print($"[Prone] room to lie down here: {RoomToLie(Rotation.Y)}, room to crouch: {!_crouchRoom.IsColliding()}, room to stand: {!_headroom.IsColliding()}")));
+        Add(DebugCommand.Action("Prone", "Show room-to-lie check", () => Muse.Debug.DebugMenu.Instance?.Log($"Room here: lie down {YesNo(RoomToLie(Rotation.Y))}, crouch {YesNo(!_crouchRoom.IsColliding())}, stand {YesNo(!_headroom.IsColliding())}")));
         Add(DebugCommand.Slider("Movement", "Slide start speed", () => s.SlideStartSpeed, v => s.SlideStartSpeed = v, 3f, 14f, 0.1f));
         Add(DebugCommand.Slider("Movement", "Slide friction", () => s.SlideFriction, v => s.SlideFriction = v, 1f, 20f, 0.5f));
         Add(DebugCommand.Slider("Movement", "Slide max duration", () => s.SlideMaxDuration, v => s.SlideMaxDuration = v, 0.2f, 2f, 0.05f));

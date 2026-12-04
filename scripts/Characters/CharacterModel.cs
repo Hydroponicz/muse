@@ -64,6 +64,9 @@ public partial class CharacterModel : Node3D
     /// <summary>Share of each clip used: going prone is on the ground by the middle of its clip;
     /// getting up reaches a crouch around the middle and standing near the end.</summary>
     public const float GoingPronePortion = 0.55f, GetUpCrouchPortion = 0.5f, GetUpStandPortion = 0.92f;
+    /// <summary>The going-prone clip starts standing; the character is already crouched by then, so
+    /// it starts this far in (bent over at about crouch height) instead of popping up first.</summary>
+    public const float GoingProneStart = 0.2f;
     /// <summary>Longer blend in and out of the prone transitions (the clips don't start / end
     /// exactly in the neighbouring poses).</summary>
     public float ProneCrossFade { get; set; } = 0.35f;
@@ -172,7 +175,7 @@ public partial class CharacterModel : Node3D
             if (_hasProne)
             {
                 if (Stance == ModelStance.GoingProne)
-                    Tree.Set("parameters/going_prone_seek/seek_request", 0.0);
+                    Tree.Set("parameters/going_prone_seek/seek_request", _goingProneLength * GoingProneStart);
                 if (Stance == ModelStance.GettingUp)
                     Tree.Set("parameters/exiting_prone_seek/seek_request", 0.0);
                 var proneSwitch = Stance is ModelStance.GoingProne or ModelStance.Prone or ModelStance.GettingUp
@@ -194,7 +197,7 @@ public partial class CharacterModel : Node3D
         {
             ApplyLocomotion("prone", _pronePoints);
             var secs = Mathf.Max(TransitionSeconds, 0.1f);
-            Tree.Set("parameters/going_prone_rate/scale", _goingProneLength * GoingPronePortion / secs);
+            Tree.Set("parameters/going_prone_rate/scale", _goingProneLength * (GoingPronePortion - GoingProneStart) / secs);
             Tree.Set("parameters/exiting_prone_rate/scale", _exitingProneLength * (GetUpToCrouch ? GetUpCrouchPortion : GetUpStandPortion) / secs);
         }
     }

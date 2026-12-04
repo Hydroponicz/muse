@@ -42,6 +42,9 @@ _Last updated: 2026-12-03_
   right hand while crawling, holsters lie down with the body, no firing while getting down or up.
 - Debug → Prone. Self-test covers drop, shoot, crawl, get up, no room at a wall.
 - Fixed: NaN when crawling right after a shot (aim speed limit divided by zero).
+- Playtest fixes: the button that closes the debug menu (Circle = Crouch on a controller) no longer
+  reaches the game; "Show room-to-lie check" writes to the debug menu log; less popping (going prone
+  starts the clip at crouch height; lying / standing poses blend in before the clips end, tunable).
 
 ## 1.6 Weapons: done (playtested)
 - Rules: `core/Muse.Core/Combat/Weapons.cs` (WeaponDefinition data, WeaponState: fire modes, rate of fire,

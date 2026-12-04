@@ -175,8 +175,13 @@ public partial class DebugMenu : CanvasLayer
             FocusFirstItem();
     }
 
+    /// <summary>Physics frame the menu last closed on: the button that closed it (Circle = also
+    /// Crouch on a controller) must not reach the game.</summary>
+    public ulong ClosedAtPhysicsFrame { get; private set; }
+
     public void Close()
     {
+        ClosedAtPhysicsFrame = Engine.GetPhysicsFrames();
         _panel.Visible = false;
         GetTree().Paused = _pausedBeforeOpen;
         Godot.Input.MouseMode = _mouseBeforeOpen;
