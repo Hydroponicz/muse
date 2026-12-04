@@ -3,9 +3,9 @@
 _Last updated: 2026-12-03_
 
 ## Where we are
-**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **1.6b Prone built, waiting for the director's playtest** (`docs/playtests/M1-prone.md`).
+**Milestone M1 "Walk the principal"**: tasks 1.0–1.6 done and playtested (weapons playtest #5 closed; reload look on the polish backlog #3). **1.6b Prone done and playtested (#6 closed).** Merged to `main` on 2026-12-04. **Next: to be planned with the director (1.7 Ragdolls & hit reactions is next on the roadmap).**
 `main` = merged at commit 287c0db (everything through task 1.4, signed off in playtest #2).
-`preview` = task 1.6 weapons (merge to `main` only when the director asks).
+`preview` = `main` + any new work (merge to `main` only when the director asks; last merge 2026-12-04, through 1.6b prone).
 
 ## Done
 | Task | What exists |
@@ -31,7 +31,7 @@ _Last updated: 2026-12-03_
   attachment models on mount points (asset rule for all future weapon generation).
 - Single-player for 1.0; co-op / versus (player as AI Director or rival PMC) post-1.0.
 
-## 1.6b Prone: built
+## 1.6b Prone: done (playtested)
 - Rules (`MovementModel`): stances GoingProne / Prone / GettingUp (timed); tap crouch = crouch / stand
   (standing up from a crouch now happens on release), hold (0.35 s) = prone / get up; prone tap = up to a
   crouch; room checks (lie down, crouch, stand); crawl 0.6 m/s; aiming prone = turn only. Unit tested.
